@@ -75,6 +75,19 @@ public abstract class Artefact extends Entity {
         this.dangerLevel = dangerLevel;
     }
 
+    public void update(double weight, double scientificValue, int dangerLevel, String description) {
+        // se o peso, o valor científico ou o perigo forem negativos -> throw IllegalArgumentException
+        //só depois, atribui os quatro campos
+        if (weight < 0 || scientificValue < 0 || dangerLevel < 0) {
+            throw new IllegalArgumentException("Weight / scientificValue / dangerLevel não podem ser negativos");
+        }
+
+        this.weight = weight;
+        this.scientificValue = scientificValue;
+        this.dangerLevel = dangerLevel;
+        this.description = (description != null) ? description : "";
+    }
+
     /**
      * Devolve a descricao. Altera a descricao
      **/

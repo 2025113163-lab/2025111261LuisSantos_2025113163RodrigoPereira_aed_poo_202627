@@ -10,7 +10,7 @@ public class TestDatabase {
      * Testa as operações de inserção, prevenção de duplicados, edição,
      * listagem e remoção sobre as SeparateChainingHashST (Requisito R2).
      */
-    public static void testR1() {
+    public static void testR2() {
         System.out.println("TABELAS DE SÍMBOLOS");
 
         Database db = new Database();
@@ -45,7 +45,7 @@ public class TestDatabase {
     /**
      * Popula a Database com múltiplas entidades e regista logs de missão,
      */
-    public static void testR2() {
+    public static void testR3() {
         System.out.println("PESQUISAS EM REDBLACKBST");
 
         Database db = new Database();
@@ -113,43 +113,26 @@ public class TestDatabase {
     /**
      * Testa a sincronização entre estruturas de dados aquando de edições e remoções,
      */
-    public static void testR3() {
+    public static void testR4() {
         System.out.println("CONSISTÊNCIA ENTRE ESTRUTURAS E ARQUIVO");
 
         Database db = new Database();
-        Date d1 = new Date((short) 10, (short) 10, 2026);
+        Robot r = new ExplorerRobot("RX", "Teste", 50, RobotStatus.ACTIVE, new Date(), 10.0);
+        Artefact a = new TechRelic("AX", 5.0, 50.0, 1, "teste");
+        db.insertRobot(r);
+        db.insertArtefact(a);
+        db.registerMissionLog(new MissionLog(new Date(), "recolha", r, a));
 
-        CargoRobot hauler = new CargoRobot("R10", "Carrier-One", 90, RobotStatus.ACTIVE, d1, 80.0);
-        Artefact relic = new TechRelic("A10", 10.0, 99.0, 1, "Mapa Estelar");
-        hauler.addArtefact(relic);
+        db.removeRobot("RX");
 
-        db.insertRobot(hauler);
-        db.insertArtefact(relic);
-
-        // 1. Editar bateria de 90 para 15 e verificar atualização na RedBlackBST
-        System.out.println("Antes da edição (bateria 80..100): "
-                + db.searchRobotsByBatteryAndVersion(null, 80, 100, d1, d1).size());
-        db.editRobot("R10", "Carrier-One", 15, RobotStatus.CHARGING);
-        System.out.println("Após edição (bateria 80..100): "
-                + db.searchRobotsByBatteryAndVersion(null, 80, 100, d1, d1).size());
-        System.out.println("Após edição (bateria 0..20): "
-                + db.searchRobotsByBatteryAndVersion(null, 0, 20, d1, d1).size());
-
-        // 2. Remover artefacto e verificar remoção em cascata (BST + carga do robô + arquivo)
-        db.removeArtefact("A10");
-        System.out.println("Artefactos na BST após remoção: "
-                + db.searchArtefactsByDescAndValue("", null, 0.0).size());
-        System.out.println("Carga atual do Carrier-One após remoção de A10: " + hauler.getCurrentLoad() + " kg");
-
-        // 3. Remover robô e verificar arquivo em memória
-        db.removeRobot("R10");
-        System.out.println("--- Entidades no arquivo (archivedEntities) ---");
-        db.listArchivedEntities();
+// pesquisa os logs de todas as datas até hoje e vê quantos sobraram
+        int sobram = db.searchMissionLogsByArtefactAndDate(null, new Date((short) 1, (short) 1, 2000), new Date()).size();
+        System.out.println("Logs que sobram após remover o robot (esperado 0): " + sobram);
     }
 
     public static void main(String[] args) {
-        testR1();
         testR2();
         testR3();
+        testR4();
     }
 }

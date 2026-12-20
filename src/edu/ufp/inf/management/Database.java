@@ -113,6 +113,9 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
     robots.delete(id);
     removeFromBST(robotsByBattery, r.getBateria(), r);
     removeFromBST(robotsByVersionDate, r.getDataVersaoSistema(), r);
+    for (MissionLog log : r.getMissionLog()) {
+      removeFromBST(missionLogsByDate, log.getTimestamp(), log);
+    }
     archiveEntity(r);
     return r;
   }
@@ -183,10 +186,7 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
     double oldWeight = a.getWeight();
     double oldValue = a.getScientificValue();
 
-    a.setWeight(weight);
-    a.setScientificValue(scientificValue);
-    a.setDangerLevel(dangerLevel);
-    a.setDescription(description);
+    a.update(weight, scientificValue, dangerLevel, description);
 
     if (Double.compare(oldWeight, weight) != 0) {
       removeFromBST(artefactsByWeight, oldWeight, a);
