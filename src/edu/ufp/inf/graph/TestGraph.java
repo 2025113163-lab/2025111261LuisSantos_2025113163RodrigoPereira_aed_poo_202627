@@ -40,9 +40,24 @@ public class TestGraph {
 // adicionar o mesmo robot outra vez: esperado exceção (se escolheres lançar)
     }
 
+    public static void testEdgesInGraph(){
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0));
+        g.addVertex(new TechRelic("A1", 5.0, 50.0, 1, "Relíquia"));
+        // devem passar
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addEventEdge("R1", "A1", RelationType.COLLECTS, new Date());
+        // devem falhar (cada um dentro de um try/catch)
+        g.addEventEdge("S1", "S2", RelationType.COLLECTS, new Date());   // sala para sala
+        g.addMapEdge("S1", "X9", RelationType.CORRIDOR, 1, 1, 1, 1);     // id que não existe
+    }
+
 
     public static void main(String[] args) {
         //testEdges();
-        testVertices();
+        //testVertices();
+        testEdgesInGraph();
     }
 }
