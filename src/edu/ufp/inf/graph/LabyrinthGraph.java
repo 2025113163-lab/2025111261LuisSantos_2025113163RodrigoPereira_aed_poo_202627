@@ -4,6 +4,12 @@ import edu.princeton.cs.algs4.SeparateChainingHashST;
 import edu.ufp.inf.labirinto.Entity;
 import java.util.ArrayList;
 import edu.ufp.inf.labirinto.*;
+import edu.princeton.cs.algs4.EdgeWeightedDigraph;
+import edu.princeton.cs.algs4.DirectedEdge;
+import java.util.Collections;
+import java.util.List;
+import edu.princeton.cs.algs4.DijkstraSP;
+
 
 public class LabyrinthGraph {
     private final SeparateChainingHashST<String, Integer> IndexById;
@@ -32,6 +38,16 @@ public class LabyrinthGraph {
         return index;
     }
 
+    public int getIndexById(String id) {
+        // se id for null, ou a tabela indexById não o contiver -> IllegalArgumentException
+        // senão -> devolve o índice guardado na tabela
+        if (id == null || !IndexById.contains(id)) {
+            throw new IllegalArgumentException ("O id não pode ser null e deve existir no grafo");
+        } else {
+            return IndexById.get(id);
+        }
+    }
+
     public int addMapEdge(String fromId, String toId, RelationType relation,
                           double distance, double energy, double radiation, double time) {
         if (fromId == null || toId == null) {
@@ -43,6 +59,11 @@ public class LabyrinthGraph {
             throw new IllegalArgumentException("Um dos ids não existe no grafo");
         }
         checkEndpoints(relation, entities.get(fromIndex), entities.get(toIndex));
+        for (LabyrinthEdge e : edges){
+            if (e.from() == fromIndex && e.to() == toIndex && e.getRelation() == relation) {
+                throw new IllegalArgumentException("A aresta já existe no grafo");
+            }
+        }
         LabyrinthEdge edge = new LabyrinthEdge(fromIndex, toIndex, relation, distance, energy, radiation, time);
         edges.add(edge);
         return edges.size() - 1;
@@ -57,6 +78,7 @@ public class LabyrinthGraph {
         if (fromIndex == null || toIndex == null) {
             throw new IllegalArgumentException("Um dos ids não existe no grafo");
         }
+        checkEndpoints(relation, entities.get(fromIndex), entities.get(toIndex));
         long seq = nextSequence;
         LabyrinthEdge edge = new LabyrinthEdge(fromIndex, toIndex, relation, timestamp, seq);
         nextSequence++;
@@ -103,4 +125,62 @@ public class LabyrinthGraph {
         }
     }
 
+    public int vertexCount() {
+        return entities.size();
+    }
+
+    public int edgeCount() {
+        return edges.size();
+    }
+    public Entity getEntity(String id) {
+        return entities.get(getIndexById(id));
+    }
+
+    public List<LabyrinthEdge> getEdges() {
+        return Collections.unmodifiableList(edges);
+    }
+
+    public List<LabyrinthEdge> edgesFrom(String id) {
+        int index = getIndexById(id);
+        List<LabyrinthEdge> result = new ArrayList<>();
+        for (LabyrinthEdge e : edges) {
+            if (e.from() == index) {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
+    public PathResult shortestPath(String fromId, String toId, WeightType type) {
+        int from = getIndexById(fromId);
+        int to = getIndexById(toId);
+        EdgeWeightedDigraph dg = buildDigraph(type, true);
+        DijkstraSP sp = new DijkstraSP(dg, from);
+        if (!sp.hasPathTo(to)) {
+            return null;
+        }
+        List<Entity> path = new ArrayList<>();
+        path.add(entities.get(from));
+        for (DirectedEdge e : sp.pathTo(to)){
+        }
+        return new PathResult(sp.distTo(to), path);
+    }
+
+    public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
+        // cria new EdgeWeightedDigraph(entities.size())
+        // para cada aresta e da lista edges:
+        //      se mapOnly for true e a aresta não for de mapa -> salta (continue)
+        //      adiciona ao grafo: new DirectedEdge(e.from(), e.to(), e.getWeight(type))
+        // devolve o grafo
+        EdgeWeightedDigraph digraph = new EdgeWeightedDigraph(entities.size());
+        for (LabyrinthEdge e : edges) {
+            if (mapOnly && !e.getRelation().isMap()) {
+                continue;
+            }
+            digraph.addEdge(new DirectedEdge(e.from(), e.to(), e.getWeight(type)));
+        }
+        return digraph;
+    }
+
 }
+
