@@ -1,0 +1,2476 @@
+﻿=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\graph\LabyrinthEdge.java ===
+package edu.ufp.inf.graph;
+
+import edu.princeton.cs.algs4.DirectedEdge;
+import edu.ufp.inf.labirinto.Date;
+
+public class LabyrinthEdge extends DirectedEdge {
+
+    /** Tipo de relaÃ§Ã£o que a aresta representa. */
+    private final RelationType relation;
+    /** DistÃ¢ncia da ligaÃ§Ã£o. */
+    private final double distance;
+    /** Energia consumida a percorrer a ligaÃ§Ã£o. */
+    private final double energy;
+    /** NÃ­vel de perigo de radiaÃ§Ã£o da ligaÃ§Ã£o. */
+    private final double radiation;
+    /** Tempo de trÃ¢nsito da ligaÃ§Ã£o. */
+    private final double time;
+    /** Momento em que o evento aconteceu (null nas arestas de mapa). */
+    private final Date timestamp;
+    /** NÃºmero de ordem do evento, para desempatar eventos do mesmo dia. */
+    private final long sequence;
+
+    /**
+     * Cria uma aresta de MAPA (com pesos e sem timestamp).
+     *
+     * @param from - Ã­ndice do vÃ©rtice de origem
+     * @param to - Ã­ndice do vÃ©rtice de destino
+     * @param relation - tipo de relaÃ§Ã£o
+     * @param distance - distÃ¢ncia (nÃ£o negativa)
+     * @param energy - energia consumida (nÃ£o negativa)
+     * @param radiation - perigo de radiaÃ§Ã£o (nÃ£o negativo)
+     * @param time - tempo de trÃ¢nsito (nÃ£o negativo)
+     * @throws IllegalArgumentException - se a relaÃ§Ã£o for null ou algum peso for negativo
+     */
+    public LabyrinthEdge(int from, int to, RelationType relation,
+                         double distance, double energy, double radiation, double time) {
+        super(from, to, distance);
+        if (relation == null) {
+            throw new IllegalArgumentException("A relaÃ§Ã£o nÃ£o pode ser null");
+        }
+        if (!relation.isMap()) {
+            throw new IllegalArgumentException("Deve ser uma relaÃ§Ã£o do MAPA");
+        }
+        if (distance < 0 || energy < 0 || radiation < 0 || time < 0) {
+            throw new IllegalArgumentException("Os pesos nÃ£o podem ser negativos");
+        }
+        this.relation = relation;
+        this.distance = distance;
+        this.energy = energy;
+        this.radiation = radiation;
+        this.time = time;
+        this.timestamp = null;
+        this.sequence = 0;
+    }
+
+    /**
+     * Cria uma aresta de EVENTO (com timestamp e sem pesos).
+     *
+     * @param from - Ã­ndice do vÃ©rtice de origem
+     * @param to - Ã­ndice do vÃ©rtice de destino
+     * @param relation - tipo de relaÃ§Ã£o
+     * @param timestamp - momento do evento (guarda-se uma cÃ³pia)
+     * @param sequence - nÃºmero de ordem do evento (nÃ£o negativo)
+     * @throws IllegalArgumentException - se a relaÃ§Ã£o ou o timestamp forem null, ou a sequÃªncia for negativa
+     */
+    public LabyrinthEdge(int from, int to, RelationType relation, Date timestamp, long sequence) {
+        super(from, to, 0.0);
+        if (relation == null) {
+            throw new IllegalArgumentException("A relaÃ§Ã£o nÃ£o pode ser null");
+        }
+        if (relation.isMap()) {
+            throw new IllegalArgumentException("Deve ser uma relaÃ§Ã£o de EVENTO");
+        }
+        if (timestamp == null) {
+            throw new IllegalArgumentException("O timestamp nÃ£o pode ser null num evento");
+        }
+        if (sequence < 0) {
+            throw new IllegalArgumentException("A sequÃªncia nÃ£o pode ser negativa");
+        }
+        this.relation = relation;
+        this.distance = 0.0;
+        this.energy = 0.0;
+        this.radiation = 0.0;
+        this.time = 0.0;
+        this.timestamp = new Date(timestamp);
+        this.sequence = sequence;
+    }
+
+    public RelationType getRelation() { return relation; }
+    public double getDistance() { return distance; }
+    public double getEnergy() { return energy; }
+    public double getRadiation() { return radiation; }
+    public double getTime() { return time; }
+    public long getSequence() { return sequence; }
+    public Date getTimestamp() {
+        return (timestamp != null) ? new Date(timestamp) : null;
+    }
+    public double getWeight(WeightType t) {
+        switch (t) {
+            case DISTANCE:
+                return distance;
+            case ENERGY:
+                return energy;
+            case RADIATION:
+                return radiation;
+            case TIME:
+                return time;
+            default:
+                throw new IllegalArgumentException("Tipo de peso invÃ¡lido");
+        }
+    }
+    @Override
+    public String toString() {
+        // texto base: relaÃ§Ã£o, from -> to
+        // se isMap(): acrescenta os 4 pesos
+        // senÃ£o: acrescenta timestamp e sequence
+        StringBuilder sb = new StringBuilder();
+        sb.append(relation).append(", ").append(from()).append(" -> ").append(to());
+        if (relation.isMap()) {
+            sb.append(", distance=").append(distance)
+              .append(", energy=").append(energy)
+              .append(", radiation=").append(radiation)
+              .append(", time=").append(time);
+        } else {
+            sb.append(", timestamp=").append(timestamp)
+              .append(", sequence=").append(sequence);
+        }
+        return sb.toString();
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\graph\LabyrinthGraph.java ===
+package edu.ufp.inf.graph;
+
+import edu.princeton.cs.algs4.SeparateChainingHashST;
+import edu.ufp.inf.labirinto.Entity;
+import java.util.ArrayList;
+import edu.ufp.inf.labirinto.*;
+import edu.princeton.cs.algs4.EdgeWeightedDigraph;
+import edu.princeton.cs.algs4.DirectedEdge;
+import java.util.Collections;
+import java.util.List;
+import edu.princeton.cs.algs4.DijkstraSP;
+import edu.princeton.cs.algs4.Digraph;
+import edu.princeton.cs.algs4.DirectedDFS;
+import edu.princeton.cs.algs4.KosarajuSharirSCC;
+
+
+
+public class LabyrinthGraph {
+    private final SeparateChainingHashST<String, Integer> IndexById;
+    private final ArrayList<Entity> entities;
+    private final ArrayList<LabyrinthEdge> edges;
+    private long nextSequence;
+
+
+    public LabyrinthGraph() {
+        this.IndexById = new SeparateChainingHashST<>();
+        this.entities = new ArrayList<>();
+        this.edges = new ArrayList<>();
+        this.nextSequence = 0;
+    }
+
+    public int addVertex(Entity e) {
+        if (e == null) {
+            throw new IllegalArgumentException("A entidade nÃ£o pode ser null");
+        }
+        if (IndexById.contains(e.getId())) {
+            throw new IllegalArgumentException("A entidade com id " + e.getId() + " jÃ¡ existe no grafo");
+        }
+        int index = entities.size();
+        entities.add(e);
+        IndexById.put(e.getId(), index);
+        return index;
+    }
+
+    public int getIndexById(String id) {
+        // se id for null, ou a tabela indexById nÃ£o o contiver -> IllegalArgumentException
+        // senÃ£o -> devolve o Ã­ndice guardado na tabela
+        if (id == null || !IndexById.contains(id)) {
+            throw new IllegalArgumentException ("O id nÃ£o pode ser null e deve existir no grafo");
+        } else {
+            return IndexById.get(id);
+        }
+    }
+
+    public int addMapEdge(String fromId, String toId, RelationType relation,
+                          double distance, double energy, double radiation, double time) {
+        if (fromId == null || toId == null) {
+            throw new IllegalArgumentException("Os ids nÃ£o podem ser null");
+        }
+        Integer fromIndex = IndexById.get(fromId);
+        Integer toIndex = IndexById.get(toId);
+        if (fromIndex == null || toIndex == null) {
+            throw new IllegalArgumentException("Um dos ids nÃ£o existe no grafo");
+        }
+        checkEndpoints(relation, entities.get(fromIndex), entities.get(toIndex));
+        for (LabyrinthEdge e : edges){
+            if (e.from() == fromIndex && e.to() == toIndex && e.getRelation() == relation) {
+                throw new IllegalArgumentException("A aresta jÃ¡ existe no grafo");
+            }
+        }
+        LabyrinthEdge edge = new LabyrinthEdge(fromIndex, toIndex, relation, distance, energy, radiation, time);
+        edges.add(edge);
+        return edges.size() - 1;
+    }
+
+    public int addEventEdge(String fromId, String toId, RelationType relation, Date timestamp) {
+        if (fromId == null || toId == null) {
+            throw new IllegalArgumentException("Os ids nÃ£o podem ser null");
+        }
+        Integer fromIndex = IndexById.get(fromId);
+        Integer toIndex = IndexById.get(toId);
+        if (fromIndex == null || toIndex == null) {
+            throw new IllegalArgumentException("Um dos ids nÃ£o existe no grafo");
+        }
+        checkEndpoints(relation, entities.get(fromIndex), entities.get(toIndex));
+        long seq = nextSequence;
+        LabyrinthEdge edge = new LabyrinthEdge(fromIndex, toIndex, relation, timestamp, seq);
+        nextSequence++;
+        edges.add(edge);
+        return edges.size() - 1;
+    }
+
+    private void checkEndpoints(RelationType relation, Entity from, Entity to) {
+        if (relation == null) {
+            throw new IllegalArgumentException("A relaÃ§Ã£o nÃ£o pode ser null");
+        }
+        switch (relation) {
+            case CORRIDOR:
+                if (!(from instanceof Room) || !(to instanceof Room)) {
+                    throw new IllegalArgumentException("A relaÃ§Ã£o CORRIDOR sÃ³ pode ligar salas");
+                }
+                break;
+            case LOCATED_IN:
+                if (!(from instanceof Artefact) || !(to instanceof Room)) {
+                    throw new IllegalArgumentException("A relaÃ§Ã£o LOCATED_IN sÃ³ pode ligar artefactos a salas");
+                }
+                break;
+            case TRAVERSES:
+                if (!(from instanceof Robot) || !(to instanceof Room)) {
+                    throw new IllegalArgumentException("A relaÃ§Ã£o TRAVERSES sÃ³ pode ligar robots a salas");
+                }
+                break;
+            case COLLECTS:
+                if (!(from instanceof Robot) || !(to instanceof Artefact)) {
+                    throw new IllegalArgumentException("A relaÃ§Ã£o COLLECTS sÃ³ pode ligar robots a artefactos");
+                }
+                break;
+            case USES_STATION:
+                if (!(from instanceof Robot) || !(to instanceof MaintenanceStation)) {
+                    throw new IllegalArgumentException("A relaÃ§Ã£o USES_STATION sÃ³ pode ligar robots a estaÃ§Ãµes");
+                }
+                break;
+            case COMMUNICATES_WITH:
+                if (!(from instanceof Robot) || !(to instanceof Robot)) {
+                    throw new IllegalArgumentException("A relaÃ§Ã£o COMMUNICATES_WITH sÃ³ pode ligar robots a robots");
+                }
+                break;
+
+        }
+    }
+
+    public int vertexCount() {
+        return entities.size();
+    }
+
+    public int edgeCount() {
+        return edges.size();
+    }
+    public Entity getEntity(String id) {
+        return entities.get(getIndexById(id));
+    }
+
+    public List<LabyrinthEdge> getEdges() {
+        return Collections.unmodifiableList(edges);
+    }
+
+    public List<LabyrinthEdge> edgesFrom(String id) {
+        int index = getIndexById(id);
+        List<LabyrinthEdge> result = new ArrayList<>();
+        for (LabyrinthEdge e : edges) {
+            if (e.from() == index) {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
+    public PathResult shortestPath(String fromId, String toId, WeightType type) {
+        int from = getIndexById(fromId);
+        int to = getIndexById(toId);
+        EdgeWeightedDigraph dg = buildDigraph(type, true);
+        DijkstraSP sp = new DijkstraSP(dg, from);
+        if (!sp.hasPathTo(to)) {
+            return null;
+        }
+        List<Entity> path = new ArrayList<>();
+        path.add(entities.get(from));
+        for (DirectedEdge e : sp.pathTo(to)){
+        }
+        return new PathResult(sp.distTo(to), path);
+    }
+
+    public boolean isConnected(boolean strong) {
+        // constrÃ³i um Digraph (sem pesos) com entities.size() vÃ©rtices
+        Digraph dg = new Digraph(entities.size());
+
+        // para cada aresta CORRIDOR em edges: addEdge(from, to)
+        // se !strong, acrescenta tambÃ©m addEdge(to, from)
+        for (LabyrinthEdge e : edges) {
+            if (e.getRelation() != RelationType.CORRIDOR) {
+                continue;
+            }
+
+            dg.addEdge(e.from(), e.to());
+
+            if (!strong) {
+                dg.addEdge(e.to(), e.from());
+            }
+        }
+
+        // recolhe os Ã­ndices das salas (entities.get(i) instanceof Room)
+        List<Integer> rooms = new ArrayList<>();
+
+        for (int i = 0; i < entities.size(); i++) {
+            if (entities.get(i) instanceof Room) {
+                rooms.add(i);
+            }
+        }
+
+        // se houver 0 ou 1 salas -> devolve true
+        if (rooms.size() <= 1) {
+            return true;
+        }
+
+        // strong: KosarajuSharirSCC, e todas as salas tÃªm de estar
+        // no mesmo componente da primeira (stronglyConnected)
+        int first = rooms.get(0);
+
+        if (strong) {
+            KosarajuSharirSCC scc = new KosarajuSharirSCC(dg);
+
+            for (int room : rooms) {
+                if (!scc.stronglyConnected(first, room)) {
+                    return false;
+                }
+            }
+        } else {
+            // fraca: DirectedDFS a partir da primeira sala,
+            // todas as salas marked
+            DirectedDFS dfs = new DirectedDFS(dg, first);
+
+            for (int room : rooms) {
+                if (!dfs.marked(room)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
+        // cria new EdgeWeightedDigraph(entities.size())
+        // para cada aresta e da lista edges:
+        //      se mapOnly for true e a aresta nÃ£o for de mapa -> salta (continue)
+        //      adiciona ao grafo: new DirectedEdge(e.from(), e.to(), e.getWeight(type))
+        // devolve o grafo
+        EdgeWeightedDigraph digraph = new EdgeWeightedDigraph(entities.size());
+        for (LabyrinthEdge e : edges) {
+            if (mapOnly && !e.getRelation().isMap()) {
+                continue;
+            }
+            digraph.addEdge(new DirectedEdge(e.from(), e.to(), e.getWeight(type)));
+        }
+        return digraph;
+    }
+
+}
+
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\graph\PathResult.java ===
+package edu.ufp.inf.graph;
+
+import edu.ufp.inf.labirinto.Entity;
+import java.util.List;
+
+public class PathResult {
+
+    private final double cost;
+    private final List<Entity> path;
+
+    public PathResult(double cost, List<Entity> path) {
+        this.cost = cost;
+        this.path = path;
+    }
+
+    public double getCost() { return cost; }
+    public List<Entity> getPath() { return path; }
+
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder("Custo " + cost + ": ");
+        for (int i = 0; i < path.size(); i++) {
+            sb.append(path.get(i).getId());
+            if (i < path.size() - 1) {
+                sb.append(" -> ");
+            }
+        }
+        return sb.toString();
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\graph\RelationType.java ===
+package edu.ufp.inf.graph;
+
+/**
+ * Tipos de relaÃ§Ã£o entre vÃ©rtices do grafo.
+ * As relaÃ§Ãµes de MAPA sÃ£o ligaÃ§Ãµes fixas (com pesos); as de EVENTO sÃ£o
+ * acontecimentos com marca temporal.
+ *
+ * @author Luis Santos &amp; Rodrigo Pereira
+ * @version 1.0
+ */
+public enum RelationType {
+    /**
+     * MAPA: sala para sala (ligaÃ§Ã£o fixa, com pesos).
+     */
+    CORRIDOR,
+    /**
+     * EVENTO: robot para sala (o robot atravessou a sala; tem timestamp).
+     */
+    TRAVERSES,
+    /**
+     * EVENTO: robot para artefacto (o robot recolheu o artefacto; tem timestamp).
+     */
+    COLLECTS,
+    /**
+     * MAPA: artefacto para sala (localizaÃ§Ã£o do artefacto).
+     */
+    LOCATED_IN,
+    /**
+     * EVENTO: robot para estaÃ§Ã£o de manutenÃ§Ã£o (o robot usou a estaÃ§Ã£o; tem timestamp).
+     */
+    USES_STATION,
+    /**
+     * EVENTO: robot para robot (comunicaÃ§Ã£o ponto a ponto; tem timestamp).
+     */
+    COMMUNICATES_WITH;
+
+    public boolean isMap() {
+        switch (this) {
+            case CORRIDOR:
+            case LOCATED_IN:
+                return true;
+            default:
+                return false;
+        }
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\graph\TestGraph.java ===
+package edu.ufp.inf.graph;
+
+import edu.ufp.inf.labirinto.Date;
+import edu.ufp.inf.labirinto.*;
+import edu.princeton.cs.algs4.EdgeWeightedDigraph;
+import edu.princeton.cs.algs4.DijkstraSP;
+import edu.princeton.cs.algs4.DirectedEdge;
+
+
+
+public class TestGraph {
+    /** Testa a criaÃ§Ã£o de arestas de mapa e de evento (R7). */
+    public static void testEdges() {
+        try {
+            new LabyrinthEdge(0, 1, RelationType.COLLECTS, 1, 1, 1, 1);   // evento com o construtor do mapa
+            System.out.println("ERRO: devia ter falhado");
+        } catch (IllegalArgumentException e) {
+            System.out.println("OK, rejeitada: " + e.getMessage());
+        }
+        // 1. CORRIDOR (mapa) com o construtor do evento: deve ser rejeitada
+        try {
+            new LabyrinthEdge(0, 1, RelationType.CORRIDOR, new Date(), 1);
+            System.out.println("ERRO: devia ter falhado");
+        } catch (IllegalArgumentException e) {
+            System.out.println("OK, rejeitada: " + e.getMessage());
+        }
+
+        // 2. COLLECTS (evento) com o construtor do evento: deve passar
+        LabyrinthEdge ev = new LabyrinthEdge(2, 3, RelationType.COLLECTS, new Date(), 1);
+        System.out.println("OK, criada: " + ev);
+
+        // 3. toString do evento: tem de mostrar timestamp e sequÃªncia, e nÃ£o os pesos
+        System.out.println(ev.getTimestamp() + " / seq=" + ev.getSequence());
+        LabyrinthEdge e = new LabyrinthEdge(0, 1, RelationType.CORRIDOR, 10, 4, 2, 6);
+        System.out.println(e);
+        System.out.println(e.getWeight(WeightType.ENERGY));   // esperado: 4.0
+    }
+
+    public static void testVertices(){
+        LabyrinthGraph g = new LabyrinthGraph();
+        Robot r = new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0);
+        Room s = new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5);
+        System.out.println(g.addVertex(r));   // esperado: 0
+        System.out.println(g.addVertex(s));   // esperado: 1
+// adicionar o mesmo robot outra vez: esperado exceÃ§Ã£o (se escolheres lanÃ§ar)
+    }
+
+    public static void testEdgesInGraph(){
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0));
+        g.addVertex(new TechRelic("A1", 5.0, 50.0, 1, "RelÃ­quia"));
+        // devem passar
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addEventEdge("R1", "A1", RelationType.COLLECTS, new Date());
+        // devem falhar (cada um dentro de um try/catch)
+        g.addEventEdge("S1", "S2", RelationType.COLLECTS, new Date());   // sala para sala
+        g.addMapEdge("S1", "X9", RelationType.CORRIDOR, 1, 1, 1, 1);     // id que nÃ£o existe
+    }
+
+    public static void testDijkstra() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new Room("S3", ZoneType.SAFE, "S-03", 1, new Date(), 0.5));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addMapEdge("S2", "S3", RelationType.CORRIDOR, 5, 2, 1, 3);
+
+
+        System.out.println(g.vertexCount() + " vÃ©rtices, " + g.edgeCount() + " arestas");
+        System.out.println("Saem de S1: " + g.edgesFrom("S1").size());
+        System.out.println("Entidade S2: " + g.getEntity("S2"));
+
+        for (WeightType type : new WeightType[]{WeightType.DISTANCE, WeightType.ENERGY}) {
+            EdgeWeightedDigraph dg = g.buildDigraph(type, true);
+            DijkstraSP sp = new DijkstraSP(dg, g.getIndexById("S1"));
+            int destino = g.getIndexById("S3");
+            System.out.println("Custo (" + type + ") de S1 para S3: " + sp.distTo(destino));
+            if (sp.hasPathTo(destino)) {
+                for (DirectedEdge e : sp.pathTo(destino)) {
+                    System.out.println("   " + e.from() + " -> " + e.to());
+                }
+            }
+        }
+    }
+
+    public static void testShortestPath() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new Room("S3", ZoneType.SAFE, "S-03", 1, new Date(), 0.5));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addMapEdge("S2", "S3", RelationType.CORRIDOR, 5, 2, 1, 3);
+        g.addMapEdge("S1", "S3", RelationType.CORRIDOR, 8, 8, 4, 12);
+
+        // por distÃ¢ncia e por energia: o caminho muda
+        System.out.println("DISTANCE: " + g.shortestPath("S1", "S3", WeightType.DISTANCE));
+        System.out.println("ENERGY:   " + g.shortestPath("S1", "S3", WeightType.ENERGY));
+
+        // sem caminho (os corredores sÃ£o dirigidos): deve dar null
+        System.out.println("S3 -> S1: " + g.shortestPath("S3", "S1", WeightType.DISTANCE));
+
+        // id que nÃ£o existe: deve ser rejeitado
+        try {
+            g.shortestPath("S1", "X9", WeightType.DISTANCE);
+            System.out.println("ERRO: devia ter falhado");
+        } catch (IllegalArgumentException e) {
+            System.out.println("OK, rejeitada: " + e.getMessage());
+        }
+    }
+
+    public static void testConnectivity() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new Room("S3", ZoneType.SAFE, "S-03", 1, new Date(), 0.5));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addMapEdge("S2", "S3", RelationType.CORRIDOR, 5, 2, 1, 3);
+        g.addMapEdge("S1", "S3", RelationType.CORRIDOR, 8, 8, 4, 12);
+
+        System.out.println("Fraca (esperado true):   " + g.isConnected(false));
+        System.out.println("Forte (esperado false):  " + g.isConnected(true));
+
+        g.addMapEdge("S3", "S1", RelationType.CORRIDOR, 8, 8, 4, 12);
+        System.out.println("Forte com S3->S1 (esperado true): " + g.isConnected(true));
+
+        g.addVertex(new Room("S4", ZoneType.SAFE, "S-04", 1, new Date(), 0.5));
+        System.out.println("Com S4 isolada, fraca (esperado false): " + g.isConnected(false));
+        System.out.println("Com S4 isolada, forte (esperado false): " + g.isConnected(true));
+    }
+
+
+    public static void main(String[] args) {
+        //testEdges();
+        //testVertices();
+        //testEdgesInGraph();
+        //testDijkstra();
+        //testShortestPath();
+        testConnectivity();
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\graph\WeightType.java ===
+package edu.ufp.inf.graph;
+
+/**
+ * Tipos de peso de uma aresta do grafo, usados para escolher o critÃ©rio de cada pesquisa.
+ *
+ * @author Luis Santos &amp; Rodrigo Pereira
+ * @version 1.0
+ */
+public enum WeightType {
+    /** DistÃ¢ncia percorrida na ligaÃ§Ã£o. */
+    DISTANCE,
+    /** Energia consumida a percorrer a ligaÃ§Ã£o. */
+    ENERGY,
+    /** NÃ­vel de perigo de radiaÃ§Ã£o da ligaÃ§Ã£o. */
+    RADIATION,
+    /** Tempo de trÃ¢nsito da ligaÃ§Ã£o. */
+    TIME;
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\Artefact.java ===
+package edu.ufp.inf.labirinto;
+
+/**
+ * Artefacto recolhÃ­vel do labirinto (classe abstrata; cada tipo calcula o seu impacto).
+ *
+ * @author Luis Santos &amp; Rodrigo Pereira
+ * @version 1.0
+ */
+public abstract class Artefact extends Entity {
+
+  /** Peso, valor cientifico, Nivel de perigo e descriÃ§Ã£o do Artefacto **/
+  private double weight;
+  private double scientificValue;
+  private int dangerLevel;
+  private String description;
+
+  /**
+     * Cria um artefacto.
+     *
+     * @param id - identificador Ãºnico
+     * @param weight - peso
+     * @param scientificValue - valor cientÃ­fico
+     * @param dangerLevel - nÃ­vel de perigo
+     * @param description - descriÃ§Ã£o (se null, fica vazia)
+     * @throws IllegalArgumentException - se o id for invÃ¡lido ou algum valor numÃ©rico for negativo
+     */
+  public Artefact(String id, double weight, double scientificValue, int dangerLevel, String description) {
+      super(id);
+      if (weight < 0 || scientificValue < 0 || dangerLevel < 0) {
+          throw new IllegalArgumentException("Weight / scientificValue / dangerLevel nÃ£o podem ser negativos");
+      }
+      this.weight = weight;
+      this.scientificValue = scientificValue;
+      this.dangerLevel = dangerLevel;
+      this.description = (description != null) ? description : "";
+  }
+
+    @Override
+    public String toString() {
+        return getClass().getSimpleName() + "{id='" + getId() + "', weight=" + weight
+                + ", scientificValue=" + scientificValue + ", dangerLevel=" + dangerLevel
+                + ", description='" + description + "'}";
+    }
+
+/**
+ * Calcula o impacto operacional do artefacto.
+ **/
+  public abstract double calculateImpact();
+
+
+  /**
+          * Devolve o peso. Altera o peso
+     **/
+    public double getWeight() { return weight; }
+    public void setWeight(double weight) {
+        if (weight < 0) throw new IllegalArgumentException("Weight invalido");
+        this.weight = weight;
+    }
+
+/**
+ * Devolve o valor cientÃ­fico. Altera o valor cientifico
+ **/
+    public double getScientificValue() { return scientificValue; }
+    public void setScientificValue(double scientificValue) {
+        if (scientificValue < 0) throw new IllegalArgumentException("ScientificValue invalido");
+        this.scientificValue = scientificValue;
+    }
+
+    /**
+     * Devolve o nivel de perigo. Altera o nivel de perigo
+     **/
+    public int getDangerLevel() { return dangerLevel; }
+    public void setDangerLevel(int dangerLevel) {
+        if (dangerLevel < 0) throw new IllegalArgumentException("DangerLevel invalido");
+        this.dangerLevel = dangerLevel;
+    }
+
+    public void update(double weight, double scientificValue, int dangerLevel, String description) {
+        // se o peso, o valor cientÃ­fico ou o perigo forem negativos -> throw IllegalArgumentException
+        //sÃ³ depois, atribui os quatro campos
+        if (weight < 0 || scientificValue < 0 || dangerLevel < 0) {
+            throw new IllegalArgumentException("Weight / scientificValue / dangerLevel nÃ£o podem ser negativos");
+        }
+
+        this.weight = weight;
+        this.scientificValue = scientificValue;
+        this.dangerLevel = dangerLevel;
+        this.description = (description != null) ? description : "";
+    }
+
+    /**
+     * Devolve a descricao. Altera a descricao
+     **/
+    public String getDescription() { return description; }
+    public void setDescription(String description) {
+        this.description = (description != null) ? description : "";
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\ArtefactType.java ===
+package edu.ufp.inf.labirinto;
+
+public enum ArtefactType {
+
+  TECH_RELIC,
+
+  ENERGY_CRYSTAL,
+
+  HAZARDOUS_MATERIAL;
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\CargoRobot.java ===
+package edu.ufp.inf.labirinto;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public class CargoRobot extends Robot {
+
+  private double capacidadeMaxima;
+  private final List<Artefact> artifacts;
+
+
+  /**
+   * Cria um robot de carga.
+   *
+   * @param id - identificador Ãºnico
+   * @param nome - nome do robot
+   * @param bateria - nÃ­vel de bateria (0 a 100)
+   * @param estado - estado inicial
+   * @param dataVersaoSistema - versÃ£o do sistema
+   * @param capacidadeMaxima - peso mÃ¡ximo transportÃ¡vel
+   * @throws IllegalArgumentException - se algum valor for invÃ¡lido ou a capacidade nÃ£o for superior a zero
+   */
+  public CargoRobot(String id, String nome, int bateria, RobotStatus estado, Date dataVersaoSistema, double capacidadeMaxima) {
+    super(id, nome, bateria, dataVersaoSistema, estado);
+    if (capacidadeMaxima <= 0) {
+      throw new IllegalArgumentException("A capacidade maxima deve ser superior a zero");
+    }
+    this.capacidadeMaxima = capacidadeMaxima;
+    this.artifacts = new ArrayList<>();
+  }
+  /**
+   * Calcula a carga atual.
+   */
+  public double getCurrentLoad() {
+    double total = 0.0;
+    for (Artefact a : artifacts) {
+      total += a.getWeight();
+    }
+    return total;
+  }
+  /**
+   * Adiciona um artefacto Ã  carga.
+   *
+   * @param a - artefacto a adicionar
+   */
+  public boolean addArtefact(Artefact a) {
+    if (a == null) return false;
+    if (getCurrentLoad() + a.getWeight() > capacidadeMaxima) {
+      return false;
+    }
+    return artifacts.add(a);
+  }
+  /**
+   * Remove um artefacto da carga.
+   *
+   * @param a - artefacto a remover
+   */
+  public boolean removeArtefact(Artefact a) {
+    return artifacts.remove(a);
+  }
+
+  public List<Artefact> getArtifacts() {
+    return Collections.unmodifiableList(artifacts);
+  }
+
+  public double getCapacidadeMaxima() { return capacidadeMaxima; }
+  public void setCapacidadeMaxima(double capacidadeMaxima) {
+    if (capacidadeMaxima < getCurrentLoad()) {
+      throw new IllegalArgumentException("Nova capacidade inferior a carga atual");
+    }
+    this.capacidadeMaxima = capacidadeMaxima;
+  }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\Date.java ===
+package edu.ufp.inf.labirinto;
+
+import java.io.IOException;
+import java.io.Serializable;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
+import java.util.Objects;
+
+/**
+ * Data (dia, mÃªs e ano) validada ao ser criada e comparÃ¡vel por ordem cronolÃ³gica.
+ *
+ * @author Rui S. Moreira @ FCT - UFP
+ * @author Luis Santos &amp; Rodrigo Pereira
+ */
+
+public class Date implements Serializable, Comparable<Date> {
+
+    private short day;
+    private short month;
+    private int year;
+
+    /**
+     * Creates a date object with given day, month and year attributes
+     *
+     * @param day - day of month
+     * @param month - month of year
+     * @param year - year
+     */
+    public Date(short day, short month, int year) {
+        if (month < 1 || month > 12) { throw new IllegalArgumentException("Invalid month"); }
+        if (day < 1 || day > daysMonth(month, year)) { throw new IllegalArgumentException("Invalid day"); }
+        this.day = day;
+        this.month = month;
+        this.year = year;
+    }
+
+    /**
+     * Copy constructor
+     *
+     * @param d - date to clone
+     */
+    public Date(Date d) {
+        this.day = d.day;
+        this.month = d.month;
+        this.year = d.year;
+    }
+
+    /**
+     * Creates a date from a given millis timestamp,
+     * by using the equivalent (though deprecated) java.util.Date class
+     *
+     * @param millis - number of milliseconds from epoch.
+     */
+    public Date(long millis) {
+        java.util.Date d = new java.util.Date(millis);
+        this.day = (short) d.getDate();
+        this.month = (short) (d.getMonth() + 1);
+        this.year = d.getYear() + 1900;
+    }
+
+    /**
+     * Creates a date representing the current date (today) based on the
+     * GregorianCalendar of the TimeZone.
+     */
+    public Date() {
+        Calendar gregCalendar = new GregorianCalendar();
+        this.day = (short) gregCalendar.get(Calendar.DAY_OF_MONTH);
+        this.month = (short) (gregCalendar.get(Calendar.MONTH) +1);
+        this.year = gregCalendar.get(Calendar.YEAR);
+    }
+
+    /**
+     * @return the day
+     */
+    public short getDay() {
+        return day;
+    }
+
+    /**
+     * @param day the day to set
+     */
+    public void setDay(short day) {
+        if (day < 1 ||  day > daysMonth(month, year)) { throw new IllegalArgumentException("Invalid day"); }
+        this.day = day;
+    }
+
+    /**
+     * @return the month
+     */
+    public short getMonth() {
+        return month;
+    }
+
+    /**
+     * @param month the month to set
+     */
+    public void setMonth(short month) {
+        if (month  < 1 || month > 12) { throw new IllegalArgumentException("Invalid month"); }
+        if (day > daysMonth(month, year)) { throw new IllegalArgumentException("Invalid day for this month"); }
+        this.month = month;
+    }
+
+    /**
+     * @return the year
+     */
+    public int getYear() {
+        return year;
+    }
+
+    /**
+     * @param year the year to set
+     */
+    public void setYear(int year) {
+        if (this.day > daysMonth(this.month, year)) { throw new IllegalArgumentException("Invalid day and month for this year"); }
+        this.year = year;
+
+    }
+
+    @Override
+    public String toString() {
+        return "Date{" + "day=" + day + ", month=" + month + ", year=" + year + '}';
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Date date = (Date) o;
+        return day == date.day && month == date.month && year == date.year;    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(day, month, year);
+    }
+
+    /**
+     * @param d - a given date to compare to
+     * @return returns 0 if this date is equal to d date;
+     *                 -1 if this date is < d date;
+     *                 +1 if this date is > d date.
+     */
+    @Override
+    public int compareTo(Date d) {
+        if  (this.year < d.year) { return -1;}
+        if  (this.year > d.year) { return 1;}
+        if  (this.month < d.month) { return -1;}
+        if  (this.month > d.month) { return 1;}
+        if  (this.day < d.day) { return -1;}
+        if  (this.day > d.day) { return 1;}
+        return 0;
+    }
+
+    /**
+     * @param d - a given date to compare to
+     * @return true if this date is after d date, false otherwise.
+     */
+    public boolean afterDate(Date d) {
+        return this.compareTo(d) > 0;
+    }
+
+    /**
+     * @param d - a given date to compare to
+     * @return true if this date is after d date, false otherwise.
+     */
+    public boolean afterDateV2(Date d) {
+        return this.compareTo(d) > 0;
+    }
+
+    /**
+     * @param d - a given date to compare to
+     * @return true if this date is before d date, false otherwise.
+     */
+    public boolean beforeDate(Date d) {
+        return this.compareTo(d) < 0;
+    }
+
+    /**
+     * @param d - a given date to compare to
+     * @return true if this date is before d date, false otherwise
+     */
+    public boolean beforeDateV2(Date d) {
+        return this.compareTo(d) < 0;
+    }
+
+    /**
+     * @param d - reference date to which to calculate the difference of days
+     * @return number of days between this date object and the d data object.
+     */
+    public int diferenceDays(Date d) {
+        //TODO...
+        //return DateSkeleton.daysCrawlerRecursive(new DateSkeleton(this), d);
+        return 0;
+    }
+
+    /**
+     * @param d - a given date to compare to
+     * @return number of months between this date and the given d date parameter
+     */
+    public int diferenceMonths(edu.ufp.inf.labirinto.Date d) {
+        //TODO...
+        //return DateSkeleton.monthsCrawler(this, d);
+        return 0;
+    }
+
+    /**
+     *
+     * @param d - a given date to compare to
+     * @return difference of years between this date and the given date d
+     */
+    public int diferenceYears(edu.ufp.inf.labirinto.Date d) {
+        return diferenceMonths(d) / 12;
+    }
+
+    /**
+     * Increments this date by one day at a time by updating the attributes day,
+     * month and year accordingly.
+     */
+    public void incrementDate() {
+        //TODO...
+        //Increment day but checking turn over new year and new month
+    }
+
+    /* ***********************************************************************
+     * ******************** static methods go hereafter **********************
+     * ***********************************************************************
+     */
+    /**
+     * @param begin - a given begin date
+     * @param end - a given end date
+     * @return number of days between this date object and the d data object.
+     * This method changes the begin Date hence it should be called with a copy
+     * of a date that will be incremented.
+     */
+    private static long daysCrawlerRecursiveAux(Date begin, Date end) {
+        //TODO...
+        if (begin.beforeDate(end)) {
+            //USe Date.daysCrawlerRecursiveAux(begin, end));
+        }
+        return 0;
+    }
+
+    public static int daysCrawlerRecursive(Date begin, Date end) {
+        //TODO...
+        return 0;
+    }
+
+
+    /**
+     * @param begin - a given begin date
+     * @param end - a given end date
+     * @return returns the number of days between begin and end Dates
+     */
+    public static int daysCrawler(Date begin, Date end) {
+        //TODO...
+        return 0;
+    }
+
+    /**
+     * @param begin - a given begin date
+     * @param end - a given end date
+     * @return number of days between two given dates [begin and end]
+     */
+    public static int monthsCrawler(edu.ufp.inf.labirinto.Date begin, edu.ufp.inf.labirinto.Date end) {
+        //TODO...
+        return 0;
+    }
+
+    /**
+     * @param year - year to be considered
+     * @return true if year is leap year, false otherwise.
+     */
+    public static boolean isLeapYear(int year) {
+        return ((year % 4 == 0) && (year % 100 != 0) || (year % 400 == 0));
+    }
+
+    /**
+     * @param month - month of year (number between 1 and 12)
+     * @param year - year to be considered
+     * @return the number of days of a given month within a given year.
+     */
+    public static int daysMonth(short month, int year) {
+        switch (month) {
+            case 11:
+            case 4:
+            case 6:
+            case 9:
+                return 30;
+            case 2:
+                return (isLeapYear(year) ? 29 : 28);
+            default:
+                return 31;
+        }
+    }
+
+    /**
+     * @param beginDay - day to begin
+     * @param beginMonth - month to begin
+     * @param endDay - day to end
+     * @param endMonth - month to end
+     * @param year - year to consider
+     * @return returns the number of days between two dates of a given year
+     */
+    public static int daysBetweenMonths(short beginDay, short beginMonth, short endDay, short endMonth, int year) {
+        //TODO...
+        return 0;
+    }
+
+    /**
+     * @param beginDay - day to begin
+     * @param beginMonth - month to begin
+     * @param endDay - day to end
+     * @param endMonth - month to end
+     * @param year - year to consider
+     * @return returns the number of days between two dates of a given year
+     */
+    public static int daysBetweenMonthsV2(short beginDay, short beginMonth, short endDay, short endMonth, int year) {
+        //TODO...
+        return 0;
+    }
+
+    /**
+     * @param beginDay - day to begin
+     * @param beginMonth - month to begin
+     * @param endDay - day to end
+     * @param endMonth - month to end
+     * @param year - year to consider
+     * @return the number of months between two dates of a given year
+     */
+    public static int monthsBetweenMonths(short beginDay, short beginMonth, short endDay, short endMonth, int year) {
+        //TODO...
+        return 0;
+    }
+
+    /**
+     * @param args the command line arguments
+     */
+    public static void main(String[] args) throws IOException {
+        //Aula 2
+        Date now = new Date();
+
+        Date next = new Date();
+        next.incrementDate();
+
+        System.out.println(now + " is before " + next + " : " + now.beforeDateV2(next));
+        System.out.println(now + " is after " + next + " : " + now.afterDateV2(next));
+
+        Date prev = new Date((short) 1, (short) 1, 2021);
+
+        System.out.println(now + " is before " + prev + " : " + now.beforeDateV2(prev));
+        System.out.println(now + " is after " + prev + " : " + now.afterDateV2(prev));
+
+        // Aula 3
+        Date jan1969=new Date((short) 18, (short) 1, 1969);
+        Date jan2019=new Date((short) 18, (short) 1, 2019);
+        long days=Date.daysCrawlerRecursive(jan1969, jan2019);
+        System.out.println(jan1969 + " -> isLeapYear = " + edu.ufp.inf.labirinto.Date.isLeapYear(jan1969.getYear()));
+        System.out.println(jan1969 + " -> beforeDate(" + jan2019 + ") = " + jan1969.beforeDate(jan2019));
+        System.out.println("TestIntroDateApp - main(): " + jan1969 + " -> " + jan2019 + ":\t days=" + days);
+        //System.out.println("TestIntroDateApp - main(): "+ jan1969 +" -> "+ jan2019 + ":\t hours="+days*24);
+        //System.out.println("TestIntroDateApp - main(): "+ jan1969 +" -> "+ jan2019 + ":\t minutes="+days*24*60);
+        //System.out.println("TestIntroDateApp - main(): "+ jan1969 +" -> "+ jan2019 + ":\t minutes="+days*24*60*60);
+
+
+    }
+
+}
+
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\EnergyCrystal.java ===
+package edu.ufp.inf.labirinto;
+
+public class EnergyCrystal extends Artefact {
+
+  /**
+   * Cria uma cristal energÃ©tico.
+   *
+   * @param id - identificador Ãºnico
+   * @param weight - peso
+   * @param scientificValue - valor cientÃ­fico
+   * @param dangerLevel - nÃ­vel de perigo
+   * @param description - descriÃ§Ã£o
+   * @throws IllegalArgumentException - se algum valor for invÃ¡lido (ver Artefact)
+   */
+  public EnergyCrystal(String id, double weight, double scientificValue, int dangerLevel, String description) {
+    super(id, weight, scientificValue, dangerLevel, description);
+  }
+
+  @Override
+  public double calculateImpact() {
+    return getWeight() * getDangerLevel() * 1.75;
+  }
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\Entity.java ===
+package edu.ufp.inf.labirinto;
+
+import java.io.Serializable;
+import java.util.Objects;
+
+// Superclass abstrata que representa qualquer entidade do dominio
+public abstract class Entity implements Serializable {
+
+  private final String id;
+
+  /**
+   * Constroi uma entidade com um id unico
+   *
+   * @param id - identificador unico (nÃ£o nulo e sempre prenchido)
+   * @throws IllegalArgumentException - se o id for nulo ou estiver em branco
+   */
+
+  public Entity(String id) throws IllegalArgumentException {
+    if (id == null || id.isBlank()) {
+      throw new IllegalArgumentException("O id da entidade nÃ£o pode ser null ou vazio.");
+    }
+    this.id = id;
+  }
+
+  public String getId() { return id; }
+
+  @Override
+  public boolean equals(Object o) {
+    if (this == o) return true;
+    if (o == null || getClass() != o.getClass()) return false;
+    Entity entity = (Entity) o;
+    return Objects.equals(id, entity.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(id);
+  }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\ExplorerRobot.java ===
+package edu.ufp.inf.labirinto;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public class ExplorerRobot extends Robot {
+
+  private double sensorRange;
+
+  /**
+   * Cria um robot explorador.
+   *
+   * @param id - identificador Ãºnico
+   * @param nome - nome do robot
+   * @param bateria - nÃ­vel de bateria (0 a 100)
+   * @param estado - estado inicial
+   * @param dataVersaoSistema - versÃ£o do sistema
+   * @param sensorRange - alcance dos sensores
+   * @throws IllegalArgumentException - se algum valor for invÃ¡lido ou o alcance nÃ£o for superior a zero
+   */
+  public ExplorerRobot(String id, String nome, int bateria, RobotStatus estado, Date dataVersaoSistema, double sensorRange) {
+    super(id, nome, bateria, dataVersaoSistema, estado);
+    if (sensorRange <= 0) {
+        throw new IllegalArgumentException("A sensorRange deve ser superior a zero");
+    }
+    this.sensorRange = sensorRange;
+  }
+  /**
+   * Devolve o alcance dos sensores.
+   */
+  public double getSensorRange() { return sensorRange; }
+  /**
+   * Altera o alcance dos sensores.
+   *
+   * @param sensorRange - novo alcance
+   * @throws IllegalArgumentException - se nÃ£o for superior a zero
+   */
+  public void setSensorRange(double sensorRange) {
+    if (sensorRange <= 0) {
+        throw new IllegalArgumentException("A sensorRange deve ser superior a zero");
+    }
+    this.sensorRange = sensorRange;
+  }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\HazardousMaterial.java ===
+package edu.ufp.inf.labirinto;
+
+public class HazardousMaterial extends Artefact {
+
+  /**
+   * Cria um material perigoso.
+   *
+   * @param id - identificador Ãºnico
+   * @param weight - peso
+   * @param scientificValue - valor cientÃ­fico
+   * @param dangerLevel - nÃ­vel de perigo
+   * @param description - descriÃ§Ã£o
+   * @throws IllegalArgumentException - se algum valor for invÃ¡lido (ver Artefact)
+   */
+  public HazardousMaterial(String id, double weight, double scientificValue, int dangerLevel, String description) {
+    super(id, weight, scientificValue, dangerLevel, description);
+  }
+
+  @Override
+  public double calculateImpact() {
+    return getWeight() * getDangerLevel() * 1.5;
+  }
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\MaintenanceStation.java ===
+package edu.ufp.inf.labirinto;
+
+// Representa uma estaÃ§Ã£o de manutenÃ§Ã£o e recarga de robot no labirinto
+public class MaintenanceStation extends Entity {
+
+  private int capacity;
+  private int availableBays;
+
+  /**
+   * Construtor da estacao de manutencao com capacidade e slots/bays determinadas
+   *
+   * @param id - identificador unico da estaÃ§Ã£o
+   * @param capacity - capacidade maxima de slots/bays (>0)
+   * @param availableBays - numero de slots atualmente disponiveis
+   * @throws IllegalArgumentException
+   */
+  public MaintenanceStation(String id, int capacity, int availableBays) {
+    super(id);
+    if (capacity <= 0) {
+      throw new IllegalArgumentException("A capacidade da estacao deve ser superior a zero");
+    }
+    if (availableBays < 0 || availableBays > capacity) {
+      throw new IllegalArgumentException("O numero de slots/bays disponiveis deve estar entre 0 e " + capacity + ".");
+    }
+    this.capacity = capacity;
+    this.availableBays = availableBays;
+  }
+
+  /**
+   * Construtor de estacao de manutencao com todas as slots/bays livres
+   *
+   * @param id - identificador unico da estaÃ§Ã£o
+   * @param capacity capacidade maxima de slots/bays
+   */
+  public MaintenanceStation(String id, int capacity) {
+    this(id, capacity, capacity);
+  }
+
+  /**
+   * Recarrega a bateria de um robot atÃ© 100%, ocupando uma slot/bay disponivel
+   *
+   * @param r - robot
+   * @return {@code true} - se houver slot livre e a recarga for iniciada; {@code false} caso contrario
+   */
+  public boolean rechargeRobot(Robot r) {
+    if (r == null || availableBays <= 0) {
+      return false;
+    }
+    availableBays--;
+    r.setEstado(RobotStatus.CHARGING);
+    r.setBateria(100);
+    return true;
+  }
+
+  /**
+   * Liberta uma slot de carregamento e coloca o robot em estado de espera
+   *
+   * @param r - robot
+   * @return {@code true} se a slot for libertada com sucesso; {@code false} caso contrario
+   */
+  public boolean releaseBay(Robot r) {
+    if (r == null || availableBays >= capacity) {
+      return false;
+    }
+    availableBays++;
+    if (r.getEstado() == RobotStatus.CHARGING || r.getEstado() == RobotStatus.MAINTENANCE) {
+      r.setEstado(RobotStatus.IDLE);
+    }
+    return true;
+  }
+
+  public int getCapacity() { return capacity; }
+  public void setCapacity(int capacity) {
+    if (capacity <= 0 || capacity < (this.capacity - this.availableBays)) {
+      throw new IllegalArgumentException("Nova capacidade invalida face Ã s slots atualmente ocupadas");
+    }
+    int occupiedBays = this.capacity - this.availableBays;
+    this.capacity = capacity;
+    this.availableBays = capacity - occupiedBays;
+  }
+
+  public int getAvailableBays() { return availableBays; }
+  public void setAvailableBays(int availableBays) {
+    if (availableBays < 0 || availableBays > capacity) {
+      throw new IllegalArgumentException("Slots disponiveis devem estar entre 0 e " + capacity);
+    }
+    this.availableBays = availableBays;
+  }
+
+  @Override
+  public String toString() {
+    return "MaintenanceStation{" + "id='" + getId() + '\'' + ", availableBays=" + availableBays + "/" + capacity + '}';
+  }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\MissionLog.java ===
+package edu.ufp.inf.labirinto;
+
+import java.io.Serializable;
+
+// Registo do historico de um evento ou operaÃ§Ã£o realizada por um robot
+public class MissionLog implements Serializable {
+
+    private final Date timestamp;
+    private final String description;
+    private final Robot robot;
+    private final Artefact artefact;
+
+    /**
+     * Construtor do registo de missao associado a um robot
+     *
+     * @param timestamp - data/marca temporal do evento
+     * @param description - descriÃ§Ã£o da acao executada
+     * @param robot
+     * @param artefact - artefacto envolvido na acao (pode ser {@code null})
+     * @throws IllegalArgumentException
+     */
+    public MissionLog(Date timestamp, String description, Robot robot, Artefact artefact) {
+        if (robot == null) {
+            throw new IllegalArgumentException("Registo de missao tem de estar associado a um robot.");
+        }
+        if (description == null || description.isBlank()) {
+            throw new IllegalArgumentException("Descricao do registo nao pode ser nula ou vazia.");
+        }
+        this.timestamp = (timestamp != null) ? new Date(timestamp) : new Date();
+        this.description = description;
+        this.robot = robot;
+        this.artefact = artefact;
+    }
+
+    /**
+     * Construtor do registo de missao sem artefacto associado
+     *
+     * @param timestamp - data/marca temporal do evento
+     * @param description - descriÃ§Ã£o da acao executada
+     * @param robot
+     */
+    public MissionLog(Date timestamp, String description, Robot robot) {
+        this(timestamp, description, robot, null);
+    }
+
+    public Date getTimestamp() { return new Date(timestamp); }
+
+    public String getDescription() { return description; }
+
+    public Robot getRobot() { return robot; }
+
+    public Artefact getArtefact() { return artefact; }
+
+    @Override
+    public String toString() {
+        return "MissionLog{" + "timestamp=" + timestamp + ", robotId='" + robot.getId() + '\'' + ", artefactId=" + (artefact != null ? "'" + artefact.getId() + "'" : "none") + ", description='" + description + '\'' + '}';
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\Robot.java ===
+package edu.ufp.inf.labirinto;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+
+/**
+ * Representa um robot autÃ³nomo do labirinto.
+ * Classe abstrata que guarda os dados comuns a todos os robots (nome, bateria, estado, versÃ£o do sistema e histÃ³rico de missÃµes).
+ *
+ * @author Luis Santos & Rodrigo Pereira
+ * @version 1.0
+ */
+public abstract class Robot extends Entity {
+  /** Dados do Robo +*/
+  private String nome;
+  private int bateria;
+  private RobotStatus estado;
+  private Date dataVersaoSistema;
+  private final List<MissionLog> missionLog;
+
+
+  /**
+   * @param id - Identificador unico do robo
+   * @param nome - Nome
+   * @param bateria - Nivel da bateria
+   * @param dataVersaoSistema - Versao do sistema do robot
+   * @param estado - Estado de operaÃ§Ã£o
+   * @throws IllegalArgumentException - se n tiverem dentro dos parametros de Nome, Bateria e ID
+   */
+  public Robot(String id, String nome, int bateria, Date dataVersaoSistema, RobotStatus estado) {
+    super(id);
+    if (nome == null || nome.isBlank()) {
+      throw new IllegalArgumentException("O robot nÃ£o pode ter o nome vazio");
+    }
+    setBateria(bateria);
+    this.nome = nome;
+    this.estado = (estado != null) ? estado : RobotStatus.IDLE;
+    this.dataVersaoSistema = (dataVersaoSistema != null) ? new Date(dataVersaoSistema) : new Date();
+    this.missionLog = new ArrayList<>();
+  }
+/**
+ * Acrescenta um registo ao histÃ³rico de missÃµes do robot.
+ **/
+  public void addMissionLog(MissionLog log) {
+    if (log != null) {
+      this.missionLog.add(log);
+    }
+  }
+
+
+/**
+ * Devolve uma descriÃ§Ã£o textual do robot, com id, nome, bateria, estado e data da versÃ£o do sistema.
+ **/
+  @Override
+  public String toString() {
+    return "Robot{" + "id='" + getId() + '\'' + ", nome='" + nome + '\'' + ", bateria=" + bateria + ", estado=" + estado + ", dataVersao=" + dataVersaoSistema + '}';
+    }
+
+/**
+ * Devolve o histÃ³rico de missÃµes do robot.
+ **/
+  public List<MissionLog> getMissionLog() {
+    return Collections.unmodifiableList(missionLog);
+  }
+
+/**
+ * Devolve o nome do robot.
+ **/
+  public String getNome() { return nome; }
+
+  /**
+   * Altera o nome do robot.
+   **/
+
+  public void setNome(String nome) {
+    if (nome == null || nome.isBlank()) throw new IllegalArgumentException("Nome invalido");
+    this.nome = nome;
+  }
+  /**
+   * Devolve o nivel bateria do robot.
+   **/
+  public int getBateria() { return bateria; }
+
+  /**
+   * Altera o nivel de bateria o nome do robot.
+   **/
+  public void setBateria(int bateria) {
+    if (bateria < 0 || bateria > 100) {
+      throw new IllegalArgumentException("A carga da bateria deve estar entre 0 e 100");
+    }
+    this.bateria = bateria;
+  }
+  /**
+   * Devolve o estado do robot.
+   **/
+  public RobotStatus getEstado() { return estado; }
+
+  /**
+   * Altera o estado do robot.
+   **/
+  public void setEstado(RobotStatus estado) {
+    if (estado != null) this.estado = estado;
+  }
+  /**
+   * Devolve a versao do robot.
+   **/
+  public Date getDataVersaoSistema() { return new Date(dataVersaoSistema); }
+
+  /**
+   * Altera a versao do robot.
+   **/
+  public void setDataVersaoSistema(Date dataVersaoSistema) {
+    if (dataVersaoSistema != null) this.dataVersaoSistema = new Date(dataVersaoSistema);
+  }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\RobotStatus.java ===
+package edu.ufp.inf.labirinto;
+
+public enum RobotStatus {
+
+  ACTIVE,
+
+  IDLE,
+
+  CHARGING,
+
+  MAINTENANCE,
+
+  OFFLINE;
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\RoboType.java ===
+package edu.ufp.inf.labirinto;
+
+public enum RoboType {
+
+  EXPLORER,
+
+  CARGO;
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\Room.java ===
+package edu.ufp.inf.labirinto;
+
+// Representa uma sala ou zona do labirinto com nivel de seguranÃ§a e indice de perigo
+public class Room extends Entity {
+
+    private ZoneType zone;
+    private String code;
+    private int securityLevel;
+    private Date detectionDate;
+    private double hazardIndex;
+
+
+    /**
+    * Construtor para uma nova sala no labirinto
+    * @param id - identificador unico da sala
+    * @param zone - tipo de zona
+    * @param code - codigo da sala
+    * @param securityLevel - nivel de seguranÃ§a
+    * @param detectionDate - data de detecao da sala
+    * @param hazardIndex - indice de perigo ambiental
+    * @throws IllegalArgumentException
+    */
+    public Room(String id, ZoneType zone, String code, int securityLevel, Date detectionDate, double hazardIndex) throws IllegalArgumentException {
+        super(id);
+        if (code == null || code.isBlank()) {
+           throw new IllegalArgumentException("Codigo da sala nÃ£o pode ser nulo ou vazio");
+        }
+        if (securityLevel < 0) {
+           throw new IllegalArgumentException("SecurityLevel deve ser positivo / nulo");
+        }
+        if (hazardIndex < 0.0) {
+           throw new IllegalArgumentException("HazardIndex deve ser positivo / nulo");
+        }
+        this.zone = (zone != null) ? zone : ZoneType.UNKNOWN;
+        this.detectionDate = (detectionDate != null) ? new Date(detectionDate) : new Date();
+        this.code = code;
+        this.securityLevel = securityLevel;
+        this.hazardIndex = hazardIndex;
+    }
+
+    /**
+     * Devolve o tipo de zona. Altera o tipo de zona
+     */
+    public ZoneType getZone() { return zone; }
+    public void setZone(ZoneType zone) {
+        if (zone != null) {
+            this.zone = zone;
+        }
+    }
+
+    /**
+     * Devolve o cÃ³digo da sala. Altera o codigo da sala
+     */
+
+    public String getCode() { return code; }
+    public void setCode(String code) {
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("Codigo da sala nÃ£o pode ser nulo ou vazio");
+        }
+        this.code = code;
+    }
+    /**
+     * Devolve o nÃ­vel de seguranÃ§a. Altera o nivel de seguranÃ§a
+     */
+    public int getSecurityLevel() { return securityLevel; }
+    public void setSecurityLevel(int securityLevel) {
+        if (securityLevel < 0) {
+            throw new IllegalArgumentException("SecurityLevel deve ser positivo / nulo");
+        }
+        this.securityLevel = securityLevel;
+    }
+
+    /**
+     * Devolve a data de deteÃ§ao. Altera a data de deteÃ§ao
+     */
+    public Date getDetectionDate() { return new Date(detectionDate); }
+    public void setDetectionDate(Date detectionDate) {
+        if (detectionDate != null) {
+            this.detectionDate = new Date(detectionDate);
+        }
+    }
+
+    /**
+     * Devolve o Ã­ndice de perigo. Altera o indice de perigo
+     */
+    public double getHazardIndex() { return hazardIndex; }
+    public void setHazardIndex(double hazardIndex) {
+        if (hazardIndex < 0.0) {
+            throw new IllegalArgumentException("HazardIndex deve ser positivo / nulo");
+        }
+        this.hazardIndex = hazardIndex;
+    }
+
+    @Override
+    public String toString() {
+        return "Room{" + "id='" + getId() + '\'' + ", code='" + code + '\'' + ", zone=" + zone + ", securityLevel=" + securityLevel + ", hazardIndex=" + hazardIndex + ", detectionDate=" + detectionDate + '}';
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\TechRelic.java ===
+package edu.ufp.inf.labirinto;
+
+public class TechRelic extends Artefact {
+
+  /**
+   * Cria uma relÃ­quia tecnolÃ³gica.
+   *
+   * @param id - identificador Ãºnico
+   * @param weight - peso
+   * @param scientificValue - valor cientÃ­fico
+   * @param dangerLevel - nÃ­vel de perigo
+   * @param description - descriÃ§Ã£o
+   * @throws IllegalArgumentException - se algum valor for invÃ¡lido (ver Artefact)
+   */
+  public TechRelic(String id, double weight, double scientificValue, int dangerLevel, String description) {
+    super(id, weight, scientificValue, dangerLevel, description);
+  }
+
+  @Override
+  public double calculateImpact() {
+    return getWeight() * getDangerLevel() * 2;
+  }
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\TestLabirinto.java ===
+package edu.ufp.inf.labirinto;
+
+// R1: Testes para as classes base
+public class TestLabirinto {
+
+    // Verifica o polimorfismo dos artefactos, limites dos robots, carregamento nas estacoes e datas.
+    public static void testR1() {
+        System.out.println("Inicializacao do Teste... \n");
+
+        // polimorfismo em Artifact.calculateImpact()
+        Artefact relic = new TechRelic("A1", 10.0, 95.0, 3, "NÃºcleo QuÃ¢ntico");
+        Artefact crystal = new EnergyCrystal("A2", 10.0, 80.0, 3, "Cristal de Plasma");
+        Artefact hazard = new HazardousMaterial("A3", 10.0, 40.0, 3, "IsÃ³topo InstÃ¡vel");
+
+        System.out.println("Impacto de um TechRelic com peso=10 e perigo=3: " + relic.calculateImpact());
+        System.out.println("Impacto de um EnergyCrystal com peso=10 e perigo=3: " + crystal.calculateImpact());
+        System.out.println("Impacto de um HazardousMaterial com peso=10 e perigo=3: " + hazard.calculateImpact());
+
+        // capacidade max nos CagoRobots
+        Date v1 = new Date((short) 10, (short) 9, 2026);
+        CargoRobot cargo = new CargoRobot("R-CARGO", "Atlas", 45, RobotStatus.ACTIVE, v1, 15.0);
+
+        System.out.println("Adicionar A1 (10kg / cap 15kg): " + cargo.addArtefact(relic));   // true
+        System.out.println("Adicionar A2 (10kg -> total 20kg): " + cargo.addArtefact(crystal)); // false (excede)
+        System.out.println("Carga atual do Atlas: " + cargo.getCurrentLoad() + " kg");
+
+        // estacoes de carregamento
+        MaintenanceStation station = new MaintenanceStation("ST-01", 1);
+        System.out.println("Recarregar Atlas (1 slot livre): " + station.rechargeRobot(cargo) + " | Bateria: " + cargo.getBateria() + "% | Estado: " + cargo.getEstado());
+
+        ExplorerRobot explorer = new ExplorerRobot("R-EXP", "Scout", 20, RobotStatus.IDLE, v1, 25.0);
+        System.out.println("Recarregar Scout (0 slots livres): " + station.rechargeRobot(explorer)); // false
+
+        station.releaseBay(cargo);
+        System.out.println("Slots livres depois de libertar Atlas: " + station.getAvailableBays());
+
+        // date
+        Date d1 = new Date((short) 1, (short) 9, 2026);
+        Date d2 = new Date((short) 15, (short) 10, 2026);
+        System.out.println(d1 + " antes de " + d2 + "? " + d1.beforeDate(d2));
+    }
+
+
+    // Executar o TestLabirinto
+    public static void main(String[] args) {
+        testR1();
+    }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\labirinto\ZoneType.java ===
+package edu.ufp.inf.labirinto;
+
+public enum ZoneType {
+
+  SAFE,
+
+  HAZARDOUS,
+
+  RESTRICTED,
+
+  UNKNOWN;
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\management\Database.java ===
+package edu.ufp.inf.management;
+
+
+import edu.princeton.cs.algs4.RedBlackBST;
+import edu.princeton.cs.algs4.SeparateChainingHashST;
+import edu.ufp.inf.labirinto.*;
+
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.Serializable;
+import java.util.ArrayList;
+
+
+public class Database implements ManageEntities, ManageSearches, Serializable {
+
+  private static final String ARCHIVE_FILE_PATH = "data/archive_log.txt";
+
+  // R2: ST
+  private final SeparateChainingHashST<String, Robot> robots;
+  private final SeparateChainingHashST<String, Artefact> artefacts;
+  private final SeparateChainingHashST<String, Room> rooms;
+  private final SeparateChainingHashST<String, MaintenanceStation> stations;
+
+  // R3: RedBlacks
+  private final RedBlackBST<Integer, ArrayList<Robot>> robotsByBattery;
+  private final RedBlackBST<Date, ArrayList<Robot>> robotsByVersionDate;
+  private final RedBlackBST<Double, ArrayList<Artefact>> artefactsByValue;
+  private final RedBlackBST<Double, ArrayList<Artefact>> artefactsByWeight;
+  private final RedBlackBST<Date, ArrayList<Room>> roomsByDetectionDate;
+  private final RedBlackBST<Date, ArrayList<MissionLog>> missionLogsByDate;
+
+  // R4
+  private final SeparateChainingHashST<String, Entity> archivedEntities;
+
+  // Inicializacao de todas as estruturas da base de dados
+  public Database(){
+    this.robots = new SeparateChainingHashST<>();
+    this.artefacts = new SeparateChainingHashST<>();
+    this.rooms = new SeparateChainingHashST<>();
+    this.stations = new SeparateChainingHashST<>();
+
+    this.robotsByBattery = new RedBlackBST<>();
+    this.robotsByVersionDate = new RedBlackBST<>();
+    this.artefactsByValue = new RedBlackBST<>();
+    this.artefactsByWeight = new RedBlackBST<>();
+    this.roomsByDetectionDate = new RedBlackBST<>();
+    this.missionLogsByDate = new RedBlackBST<>();
+
+    this.archivedEntities = new SeparateChainingHashST<>();
+  }
+
+
+  // R3 e R4: Metodos auxiliares para redblacks
+  private <K extends Comparable<K>, V> void addToBST(RedBlackBST<K, ArrayList<V>> bst, K key, V value) {
+    if (key == null || value == null) return;
+    if (!bst.contains(key)) {
+      bst.put(key, new ArrayList<>());
+    }
+    ArrayList<V> bucket = bst.get(key);
+    if (!bucket.contains(value)) {
+      bucket.add(value);
+    }
+  }
+
+  private <K extends Comparable<K>, V> void removeFromBST(RedBlackBST<K, ArrayList<V>> bst, K key, V value) {
+    if (key == null || value == null || !bst.contains(key)) return;
+    ArrayList<V> bucket = bst.get(key);
+    bucket.remove(value);
+    if (bucket.isEmpty()) {
+      bst.delete(key);
+    }
+  }
+
+  private void archiveEntity(Entity e) {
+    if (e == null) return;
+    archivedEntities.put(e.getId(), e);
+    try {
+      File file = new File(ARCHIVE_FILE_PATH);
+      if (file.getParentFile() != null) {
+        file.getParentFile().mkdirs();
+      }
+      try (PrintWriter pw = new PrintWriter(new FileWriter(file, true))) {
+        pw.println("[ARCHIVED " + new Date() + "] " + e);
+      }
+    } catch (IOException ex) {
+      System.err.println("Aviso: nao foi possivel escrever no ficheiro de arquivo: " + ex.getMessage());
+    }
+  }
+
+
+  // R2 e R4: Gestao de robots
+  @Override
+  public void insertRobot(Robot r) {
+    if (r == null) throw new IllegalArgumentException("Robot cannot be null");
+    if (robots.contains(r.getId())) throw new IllegalArgumentException("Robot already exists: " + r.getId());
+
+    robots.put(r.getId(), r);
+    addToBST(robotsByBattery, r.getBateria(), r);
+    addToBST(robotsByVersionDate, r.getDataVersaoSistema(), r);
+
+    for (MissionLog log : r.getMissionLog()) {
+      addToBST(missionLogsByDate, log.getTimestamp(), log);
+    }
+  }
+
+  @Override
+  public Robot removeRobot(String id) {
+    if (id == null || !robots.contains(id)) return null;
+
+    Robot r = robots.get(id);
+    robots.delete(id);
+    removeFromBST(robotsByBattery, r.getBateria(), r);
+    removeFromBST(robotsByVersionDate, r.getDataVersaoSistema(), r);
+    for (MissionLog log : r.getMissionLog()) {
+      removeFromBST(missionLogsByDate, log.getTimestamp(), log);
+    }
+    archiveEntity(r);
+    return r;
+  }
+
+  @Override
+  public boolean editRobot(String id, String nome, int bateria, RobotStatus estado) {
+    if (id == null || !robots.contains(id)) return false;
+
+    Robot r = robots.get(id);
+    int oldBateria = r.getBateria();
+
+    r.setNome(nome);
+    r.setBateria(bateria);
+    r.setEstado(estado);
+
+    if (oldBateria != bateria) {
+      removeFromBST(robotsByBattery, oldBateria, r);
+      addToBST(robotsByBattery, bateria, r);
+    }
+    return true;
+  }
+
+  @Override
+  public void listRobots() {
+    for (String key : robots.keys()) {
+      System.out.println(robots.get(key));
+    }
+  }
+
+
+  // R2 e R4: Gestao de Artefactos
+  @Override
+  public void insertArtefact(Artefact a) {
+    if (a == null) throw new IllegalArgumentException("Artefact cannot be null");
+    if (artefacts.contains(a.getId())) throw new IllegalArgumentException("Artefact already exists: " + a.getId());
+
+    artefacts.put(a.getId(), a);
+    addToBST(artefactsByValue, a.getScientificValue(), a);
+    addToBST(artefactsByWeight, a.getWeight(), a);
+  }
+
+  @Override
+  public Artefact removeArtefact(String id) {
+    if (id == null || !artefacts.contains(id)) return null;
+
+    Artefact a = artefacts.get(id);
+    artefacts.delete(id);
+    removeFromBST(artefactsByValue, a.getScientificValue(), a);
+    removeFromBST(artefactsByWeight, a.getWeight(), a);
+
+    // Remover artefacto de qualquer CargoRobot
+    for (String robotId : robots.keys()) {
+      Robot r = robots.get(robotId);
+      if (r instanceof CargoRobot cargoRobot) {
+        cargoRobot.removeArtefact(a);
+      }
+    }
+
+    archiveEntity(a);
+    return a;
+  }
+
+  @Override
+  public boolean editArtefact(String id, double weight, double scientificValue, int dangerLevel, String description) {
+    if (id == null || !artefacts.contains(id)) return false;
+
+    Artefact a = artefacts.get(id);
+    double oldWeight = a.getWeight();
+    double oldValue = a.getScientificValue();
+
+    a.update(weight, scientificValue, dangerLevel, description);
+
+    if (Double.compare(oldWeight, weight) != 0) {
+      removeFromBST(artefactsByWeight, oldWeight, a);
+      addToBST(artefactsByWeight, weight, a);
+    }
+    if (Double.compare(oldValue, scientificValue) != 0) {
+      removeFromBST(artefactsByValue, oldValue, a);
+      addToBST(artefactsByValue, scientificValue, a);
+    }
+    return true;
+  }
+
+  @Override
+  public void listArtefacts() {
+    for (String key : artefacts.keys()) {
+      System.out.println(artefacts.get(key));
+    }
+  }
+
+
+  // R2 e R4: Gestao de rooms
+  @Override
+  public void insertRoom(Room r) {
+    if (r == null) throw new IllegalArgumentException("Room cannot be null");
+    if (rooms.contains(r.getId())) throw new IllegalArgumentException("Room already exists: " + r.getId());
+
+    rooms.put(r.getId(), r);
+    addToBST(roomsByDetectionDate, r.getDetectionDate(), r);
+  }
+
+  @Override
+  public Room removeRoom(String id) {
+    if (id == null || !rooms.contains(id)) return null;
+
+    Room room = rooms.get(id);
+    rooms.delete(id);
+    removeFromBST(roomsByDetectionDate, room.getDetectionDate(), room);
+    archiveEntity(room);
+    return room;
+  }
+
+  @Override
+  public boolean editRoom(String id, ZoneType zone, String code, int securityLevel, Date detectionDate, double hazardIndex) {
+    if (id == null || !rooms.contains(id)) return false;
+
+    Room room = rooms.get(id);
+    Date oldDate = room.getDetectionDate();
+
+    room.setZone(zone);
+    room.setCode(code);
+    room.setSecurityLevel(securityLevel);
+    room.setDetectionDate(detectionDate);
+    room.setHazardIndex(hazardIndex);
+
+    Date newDate = room.getDetectionDate();
+    if (!oldDate.equals(newDate)) {
+      removeFromBST(roomsByDetectionDate, oldDate, room);
+      addToBST(roomsByDetectionDate, newDate, room);
+    }
+    return true;
+  }
+
+  @Override
+  public void listRooms() {
+    for (String key : rooms.keys()) {
+      System.out.println(rooms.get(key));
+    }
+  }
+
+
+  // R2 e R4: Gestao estacoes de manutencao
+  @Override
+  public void insertStation(MaintenanceStation s) {
+    if (s == null) throw new IllegalArgumentException("Station cannot be null");
+    if (stations.contains(s.getId())) throw new IllegalArgumentException("Station already exists: " + s.getId());
+    stations.put(s.getId(), s);
+  }
+
+  @Override
+  public MaintenanceStation removeStation(String id) {
+    if (id == null || !stations.contains(id)) return null;
+    MaintenanceStation s = stations.get(id);
+    stations.delete(id);
+    archiveEntity(s);
+    return s;
+  }
+
+  @Override
+  public boolean editStation(String id, int capacity, int availableBays) {
+    if (id == null || !stations.contains(id)) return false;
+    MaintenanceStation s = stations.get(id);
+    s.setCapacity(capacity);
+    s.setAvailableBays(availableBays);
+    return true;
+  }
+
+  @Override
+  public void listStations() {
+    for (String key : stations.keys()) {
+      System.out.println(stations.get(key));
+    }
+  }
+
+
+  // R3: Logs
+  @Override
+  public void registerMissionLog(MissionLog log) {
+    if (log == null) throw new IllegalArgumentException("MissionLog cannot be null");
+    Robot r = log.getRobot();
+    if (!robots.contains(r.getId())) {
+      throw new IllegalArgumentException("O robÃ´ associado ao log nÃ£o estÃ¡ registado na base de dados: " + r.getId());
+    }
+    r.addMissionLog(log);
+    addToBST(missionLogsByDate, log.getTimestamp(), log);
+  }
+
+  @Override
+  public ArrayList<Entity> getArchivedEntities() {
+    ArrayList<Entity> archived = new ArrayList<>();
+    for (String key : archivedEntities.keys()) {
+      archived.add(archivedEntities.get(key));
+    }
+    return archived;
+  }
+
+  @Override
+  public void listArchivedEntities() {
+    for (String key : archivedEntities.keys()) {
+      System.out.println(archivedEntities.get(key));
+    }
+  }
+
+
+  // R3: Pesquisa com RedBlacks / filtros
+  @Override
+  public ArrayList<Robot> searchRobotsByBatteryAndVersion(Class type, int minBat, int maxBat, Date start, Date end) {
+    ArrayList<Robot> results = new ArrayList<>();
+    if (minBat > maxBat || robotsByBattery.isEmpty()) return results;
+
+    for (Integer bat : robotsByBattery.keys(minBat, maxBat)) {
+      for (Robot r : robotsByBattery.get(bat)) {
+        boolean matchesType = (type == null || type.isInstance(r));
+        boolean matchesStart = (start == null || r.getDataVersaoSistema().compareTo(start) >= 0);
+        boolean matchesEnd = (end == null || r.getDataVersaoSistema().compareTo(end) <= 0);
+        if (matchesType && matchesStart && matchesEnd) {
+          results.add(r);
+        }
+      }
+    }
+    return results;
+  }
+
+  @Override
+  public ArrayList<Robot> searchRobotsByNameAndStatus(String subName, String model, RobotStatus status) {
+    ArrayList<Robot> results = new ArrayList<>();
+    for (String id : robots.keys()) {
+      Robot r = robots.get(id);
+      boolean matchesName = (subName == null || subName.isBlank()
+              || r.getNome().toLowerCase().contains(subName.toLowerCase()));
+      boolean matchesModel = (model == null || model.isBlank()
+              || r.getClass().getSimpleName().toLowerCase().contains(model.toLowerCase()));
+      boolean matchesStatus = (status == null || r.getEstado() == status);
+
+      if (matchesName && matchesModel && matchesStatus) {
+        results.add(r);
+      }
+    }
+    return results;
+  }
+
+  @Override
+  public ArrayList<Artefact> searchArtefactsByCriteria(Class type, int danger, double minWeight, double maxWeight, double minVal, double maxVal) {
+    ArrayList<Artefact> results = new ArrayList<>();
+    if (minVal > maxVal || minWeight > maxWeight || artefactsByValue.isEmpty()) return results;
+
+    for (Double val : artefactsByValue.keys(minVal, maxVal)) {
+      for (Artefact a : artefactsByValue.get(val)) {
+        boolean matchesType = (type == null || type.isInstance(a));
+        boolean matchesDanger = (danger < 0 || a.getDangerLevel() == danger);
+        boolean matchesWeight = (a.getWeight() >= minWeight && a.getWeight() <= maxWeight);
+
+        if (matchesType && matchesDanger && matchesWeight) {
+          results.add(a);
+        }
+      }
+    }
+    return results;
+  }
+
+  @Override
+  public ArrayList<Artefact> searchArtefactsByDescAndValue(String subDesc, Class type, double minVal) {
+    ArrayList<Artefact> results = new ArrayList<>();
+    if (artefactsByValue.isEmpty()) return results;
+
+    double maxKey = artefactsByValue.max();
+    if (minVal > maxKey) return results;
+
+    for (Double val : artefactsByValue.keys(minVal, maxKey)) {
+      for (Artefact a : artefactsByValue.get(val)) {
+        boolean matchesType = (type == null || type.isInstance(a));
+        boolean matchesDesc = (subDesc == null || subDesc.isBlank()
+                || a.getDescription().toLowerCase().contains(subDesc.toLowerCase()));
+
+        if (matchesType && matchesDesc) {
+          results.add(a);
+        }
+      }
+    }
+    return results;
+  }
+
+  @Override
+  public ArrayList<Room> searchRoomsByZoneSecurityAndDate(ZoneType zone, int securityLevel, Date start, Date end) {
+    ArrayList<Room> results = new ArrayList<>();
+    if (start == null || end == null || start.afterDate(end) || roomsByDetectionDate.isEmpty()) {
+      return results;
+    }
+
+    for (Date d : roomsByDetectionDate.keys(start, end)) {
+      for (Room room : roomsByDetectionDate.get(d)) {
+        boolean matchesZone = (zone == null || room.getZone() == zone);
+        boolean matchesSec = (securityLevel < 0 || room.getSecurityLevel() == securityLevel);
+
+        if (matchesZone && matchesSec) {
+          results.add(room);
+        }
+      }
+    }
+    return results;
+  }
+
+  @Override
+  public ArrayList<Room> searchRoomsByCodeZoneAndHazard(String subCode, ZoneType zone, double minHazard, double maxHazard) {
+    ArrayList<Room> results = new ArrayList<>();
+    if (minHazard > maxHazard) return results;
+
+    for (String id : rooms.keys()) {
+      Room room = rooms.get(id);
+      boolean matchesCode = (subCode == null || subCode.isBlank()
+              || room.getCode().toLowerCase().contains(subCode.toLowerCase()));
+      boolean matchesZone = (zone == null || room.getZone() == zone);
+      boolean matchesHazard = (room.getHazardIndex() >= minHazard && room.getHazardIndex() <= maxHazard);
+
+      if (matchesCode && matchesZone && matchesHazard) {
+        results.add(room);
+      }
+    }
+    return results;
+  }
+
+  @Override
+  public ArrayList<MissionLog> searchMissionLogsByArtefactAndDate(Class artefactType, Date start, Date end) {
+    ArrayList<MissionLog> results = new ArrayList<>();
+    if (start == null || end == null || start.afterDate(end) || missionLogsByDate.isEmpty()) {
+      return results;
+    }
+
+    for (Date d : missionLogsByDate.keys(start, end)) {
+      for (MissionLog log : missionLogsByDate.get(d)) {
+        if (log.getArtefact() != null && (artefactType == null || artefactType.isInstance(log.getArtefact()))) {
+          results.add(log);
+        }
+      }
+    }
+    return results;
+  }
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\management\ManageEntities.java ===
+package edu.ufp.inf.management;
+
+import edu.ufp.inf.labirinto.*;
+import java.util.ArrayList;
+
+// Interface que define as operacoes de gestao e arquivo das entidades do sistema
+public interface ManageEntities {
+
+    void insertRobot(Robot r);
+    Robot removeRobot(String id);
+    boolean editRobot(String id, String nome, int bateria, RobotStatus estado);
+    void listRobots();
+
+    void insertArtefact(Artefact a);
+    Artefact removeArtefact(String id);
+    boolean editArtefact(String id, double weight, double scientificValue, int dangerLevel, String description);
+    void listArtefacts();
+
+    void insertRoom(Room r);
+    Room removeRoom(String id);
+    boolean editRoom(String id, ZoneType zone, String code, int securityLevel, Date detectionDate, double hazardIndex);
+    void listRooms();
+
+    void insertStation(MaintenanceStation s);
+    MaintenanceStation removeStation(String id);
+    boolean editStation(String id, int capacity, int availableBays);
+    void listStations();
+
+    void registerMissionLog(MissionLog log);
+    ArrayList<Entity> getArchivedEntities();
+    void listArchivedEntities();
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\management\ManageSearches.java ===
+package edu.ufp.inf.management;
+
+import edu.ufp.inf.labirinto.*;
+import java.util.ArrayList;
+
+public interface ManageSearches {
+
+  public ArrayList<Robot> searchRobotsByBatteryAndVersion(Class type, int minBat, int maxBat, Date start, Date end);
+
+  public ArrayList<Robot> searchRobotsByNameAndStatus(String subName, String model, RobotStatus status);
+
+  public ArrayList<Artefact> searchArtefactsByCriteria(Class type, int danger, double minWeight, double maxWeight, double minVal, double maxVal);
+
+  public ArrayList<Artefact> searchArtefactsByDescAndValue(String subDesc, Class type, double minVal);
+
+  public ArrayList<Room> searchRoomsByZoneSecurityAndDate(ZoneType zone, int securityLevel, Date start, Date end);
+
+  public ArrayList<Room> searchRoomsByCodeZoneAndHazard(String subCode, ZoneType zone, double minHazard, double maxHazard);
+
+  public ArrayList<MissionLog> searchMissionLogsByArtefactAndDate(Class artefactType, Date start, Date end);
+
+}
+
+=== C:\Users\sirlu\IdeaProjects\Proj_POOB\src\edu\ufp\inf\management\TestDatabase.java ===
+package edu.ufp.inf.management;
+
+import edu.ufp.inf.labirinto.*;
+
+import java.util.ArrayList;
+
+public class TestDatabase {
+
+    /**
+     * Testa as operaÃ§Ãµes de inserÃ§Ã£o, prevenÃ§Ã£o de duplicados, ediÃ§Ã£o,
+     * listagem e remoÃ§Ã£o sobre as SeparateChainingHashST (Requisito R2).
+     */
+    public static void testR2() {
+        System.out.println("TABELAS DE SÃMBOLOS");
+
+        Database db = new Database();
+        Date d1 = new Date((short) 1, (short) 9, 2026);
+
+        db.insertRobot(new ExplorerRobot("R1", "Scout-Alpha", 85, RobotStatus.ACTIVE, d1, 15.0));
+        db.insertRobot(new CargoRobot("R2", "Hauler-Beta", 60, RobotStatus.IDLE, d1, 50.0));
+        db.insertArtefact(new TechRelic("A1", 4.5, 90.0, 2, "Processador Antigo"));
+        db.insertRoom(new Room("S1", ZoneType.SAFE, "SEC-A1", 1, d1, 0.2));
+        db.insertStation(new MaintenanceStation("M1", 3));
+
+        // Validar rejeiÃ§Ã£o de ID duplicado
+        try {
+            db.insertRobot(new ExplorerRobot("R1", "Duplicado", 50, RobotStatus.IDLE, d1, 10.0));
+        } catch (IllegalArgumentException e) {
+            System.out.println("ExceÃ§Ã£o esperada ao inserir ID duplicado: " + e.getMessage());
+        }
+
+        // Editar e listar
+        db.editRobot("R1", "Scout-Alpha-V2", 95, RobotStatus.ACTIVE);
+        db.editStation("M1", 4, 3);
+        System.out.println("--- RobÃ´s registados ---");
+        db.listRobots();
+        System.out.println("--- EstaÃ§Ãµes registadas ---");
+        db.listStations();
+
+        // Remover inexistente e existente
+        System.out.println("Remover ID inexistente ('XX'): " + db.removeRobot("XX"));
+        System.out.println("Remover estaÃ§Ã£o 'M1': " + db.removeStation("M1"));
+    }
+
+    /**
+     * Popula a Database com mÃºltiplas entidades e regista logs de missÃ£o,
+     */
+    public static void testR3() {
+        System.out.println("PESQUISAS EM REDBLACKBST");
+
+        Database db = new Database();
+
+        Date dJan = new Date((short) 15, (short) 1, 2026);
+        Date dMay = new Date((short) 20, (short) 5, 2026);
+        Date dSep = new Date((short) 10, (short) 9, 2026);
+        Date dNov = new Date((short) 15, (short) 11, 2026);
+
+        // Inserir RobÃ´s
+        Robot r1 = new ExplorerRobot("R1", "Vanguard-X", 90, RobotStatus.ACTIVE, dSep, 20.0);
+        Robot r2 = new ExplorerRobot("R2", "Vanguard-Z", 35, RobotStatus.CHARGING, dJan, 12.0);
+        Robot r3 = new CargoRobot("R3", "Titan-Cargo", 75, RobotStatus.ACTIVE, dMay, 100.0);
+        db.insertRobot(r1);
+        db.insertRobot(r2);
+        db.insertRobot(r3);
+
+        // Inserir Artefactos
+        Artefact a1 = new TechRelic("A1", 5.0, 95.0, 2, "RelÃ­quia de NavegaÃ§Ã£o Estelar");
+        Artefact a2 = new EnergyCrystal("A2", 2.5, 70.0, 3, "Cristal EnergÃ©tico Azul");
+        Artefact a3 = new HazardousMaterial("A3", 12.0, 45.0, 5, "Contentor Radioativo Alfa");
+        db.insertArtefact(a1);
+        db.insertArtefact(a2);
+        db.insertArtefact(a3);
+
+        // Inserir Salas
+        db.insertRoom(new Room("S1", ZoneType.SAFE, "LAB-01", 1, dJan, 0.5));
+        db.insertRoom(new Room("S2", ZoneType.HAZARDOUS, "REA-09", 4, dSep, 8.7));
+        db.insertRoom(new Room("S3", ZoneType.HAZARDOUS, "REA-12", 4, dNov, 9.2));
+
+        // Registar Logs de MissÃ£o
+        db.registerMissionLog(new MissionLog(dMay, "Patrulha no setor norte", r1));
+        db.registerMissionLog(new MissionLog(dSep, "Recolha de relÃ­quia tecnolÃ³gica", r3, a1));
+        db.registerMissionLog(new MissionLog(dNov, "ExtraÃ§Ã£o de cristal energÃ©tico", r3, a2));
+
+        // R3a: RobÃ´s por tipo, intervalo de bateria e data de versÃ£o
+        ArrayList<Robot> res3a = db.searchRobotsByBatteryAndVersion(ExplorerRobot.class, 50, 100, dMay, dNov);
+        System.out.println("[R3a] ExplorerRobots com bateria [50..100] e versÃ£o [Mai..Nov]: " + res3a.size() + " -> " + res3a);
+
+        // R3b: RobÃ´s por substring de nome, modelo e estado
+        ArrayList<Robot> res3b = db.searchRobotsByNameAndStatus("vanguard", "Explorer", RobotStatus.ACTIVE);
+        System.out.println("[R3b] RobÃ´s 'vanguard' ativos: " + res3b.size() + " -> " + res3b);
+
+        // R3c: Artefactos por tipo, perigo, intervalo de peso e intervalo de valor cientÃ­fico
+        ArrayList<Artefact> res3c = db.searchArtefactsByCriteria(TechRelic.class, 2, 1.0, 10.0, 80.0, 100.0);
+        System.out.println("[R3c] TechRelics perigo=2, peso [1..10], valor [80..100]: " + res3c.size() + " -> " + res3c);
+
+        // R3d: Artefactos por substring de descriÃ§Ã£o, subtipo e valor mÃ­nimo
+        ArrayList<Artefact> res3d = db.searchArtefactsByDescAndValue("cristal", EnergyCrystal.class, 50.0);
+        System.out.println("[R3d] EnergyCrystals com 'cristal' e valor >= 50: " + res3d.size() + " -> " + res3d);
+
+        // R3e: Salas por zona, nÃ­vel de seguranÃ§a e intervalo de deteÃ§Ã£o
+        ArrayList<Room> res3e = db.searchRoomsByZoneSecurityAndDate(ZoneType.HAZARDOUS, 4, dMay, dNov);
+        System.out.println("[R3e] Salas HAZARDOUS seg=4 detetadas [Mai..Nov]: " + res3e.size() + " -> " + res3e);
+
+        // R3f: Salas por substring de cÃ³digo, zona e intervalo de perigo ambiental
+        ArrayList<Room> res3f = db.searchRoomsByCodeZoneAndHazard("REA", ZoneType.HAZARDOUS, 8.0, 10.0);
+        System.out.println("[R3f] Salas 'REA' HAZARDOUS com perigo [8..10]: " + res3f.size() + " -> " + res3f);
+
+        // R3g: Logs de missÃ£o por tipo de artefacto e intervalo temporal
+        ArrayList<MissionLog> res3g = db.searchMissionLogsByArtefactAndDate(TechRelic.class, dJan, dNov);
+        System.out.println("[R3g] Logs com recolha de TechRelic [Jan..Nov]: " + res3g.size() + " -> " + res3g);
+    }
+
+    /**
+     * Testa a sincronizaÃ§Ã£o entre estruturas de dados aquando de ediÃ§Ãµes e remoÃ§Ãµes,
+     */
+    public static void testR4() {
+        System.out.println("CONSISTÃŠNCIA ENTRE ESTRUTURAS E ARQUIVO");
+
+        Database db = new Database();
+        Robot r = new ExplorerRobot("RX", "Teste", 50, RobotStatus.ACTIVE, new Date(), 10.0);
+        Artefact a = new TechRelic("AX", 5.0, 50.0, 1, "teste");
+        db.insertRobot(r);
+        db.insertArtefact(a);
+        db.registerMissionLog(new MissionLog(new Date(), "recolha", r, a));
+
+        db.removeRobot("RX");
+
+// pesquisa os logs de todas as datas atÃ© hoje e vÃª quantos sobraram
+        int sobram = db.searchMissionLogsByArtefactAndDate(null, new Date((short) 1, (short) 1, 2000), new Date()).size();
+        System.out.println("Logs que sobram apÃ³s remover o robot (esperado 0): " + sobram);
+    }
+
+    public static void main(String[] args) {
+        testR2();
+        testR3();
+        testR4();
+    }
+}
+

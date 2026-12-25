@@ -46,7 +46,7 @@ public class LabyrinthGraph {
         // se id for null, ou a tabela indexById não o contiver -> IllegalArgumentException
         // senão -> devolve o índice guardado na tabela
         if (id == null || !IndexById.contains(id)) {
-            throw new IllegalArgumentException ("O id não pode ser null e deve existir no grafo");
+            throw new IllegalArgumentException("O id não pode ser null e deve existir no grafo");
         } else {
             return IndexById.get(id);
         }
@@ -63,7 +63,7 @@ public class LabyrinthGraph {
             throw new IllegalArgumentException("Um dos ids não existe no grafo");
         }
         checkEndpoints(relation, entities.get(fromIndex), entities.get(toIndex));
-        for (LabyrinthEdge e : edges){
+        for (LabyrinthEdge e : edges) {
             if (e.from() == fromIndex && e.to() == toIndex && e.getRelation() == relation) {
                 throw new IllegalArgumentException("A aresta já existe no grafo");
             }
@@ -136,6 +136,7 @@ public class LabyrinthGraph {
     public int edgeCount() {
         return edges.size();
     }
+
     public Entity getEntity(String id) {
         return entities.get(getIndexById(id));
     }
@@ -155,7 +156,18 @@ public class LabyrinthGraph {
         return result;
     }
 
+    /**
+     * Calcula o caminho mais curto entre duas entidades segundo o peso indicado.
+     *
+     * @param fromId - identificador do vértice de origem
+     * @param toId - identificador do vértice de destino
+     * @param type - critério de peso (DISTANCE, ENERGY, RADIATION, TIME)
+     * @return resultado com custo e lista de entidades, ou {@code null} se não existir caminho
+     */
     public PathResult shortestPath(String fromId, String toId, WeightType type) {
+        if (type == null) {
+            throw new IllegalArgumentException(" O tipo de peso não pode ser null");
+        }
         int from = getIndexById(fromId);
         int to = getIndexById(toId);
         EdgeWeightedDigraph dg = buildDigraph(type, true);
@@ -165,7 +177,8 @@ public class LabyrinthGraph {
         }
         List<Entity> path = new ArrayList<>();
         path.add(entities.get(from));
-        for (DirectedEdge e : sp.pathTo(to)){
+        for (DirectedEdge e : sp.pathTo(to)) {
+            path.add(entities.get(e.to()));
         }
         return new PathResult(sp.distTo(to), path);
     }
@@ -225,8 +238,210 @@ public class LabyrinthGraph {
                 }
             }
         }
-
         return true;
+    }
+
+    /**
+     * R8b: Extrai um subgrafo contendo apenas salas com hazardIndex >= minHazard
+     * e os corredores (CORRIDOR) que as ligam.
+     *
+     * @param minHazard - limiar mínimo de perigo ambiental
+     * @return subgrafo de salas perigosas
+     */
+    public LabyrinthGraph extractHazardousRoomSubgraph(double minHazard) {
+        LabyrinthGraph sub = new LabyrinthGraph();
+        for (int i = 0; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            if (e instanceof Room) {
+                Room r = (Room) e;
+                if (r.getHazardIndex() >= minHazard) {
+                    sub.addVertex(r);
+                }
+            }
+        }
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() != RelationType.CORRIDOR) { continue; }
+            Entity from = entities.get(edge.from());
+            Entity to = entities.get(edge.to());
+            if (from instanceof Room && to instanceof Room) {
+                Room rf = (Room) from;
+                Room rt = (Room) to;
+                if (rf.getHazardIndex() >= minHazard && rt.getHazardIndex() >= minHazard) {
+                    sub.addMapEdge(rf.getId(), rt.getId(), RelationType.CORRIDOR,
+                            edge.getDistance(), edge.getEnergy(), edge.getRadiation(), edge.getTime());
+                }
+            }
+        }
+        return sub;
+    }
+
+    /**
+     * R8b: Extrai um subgrafo com robôs e respetivas ligações COMMUNICATES_WITH.
+     *
+     * @return subgrafo de comunicação entre robôs
+     */
+    public LabyrinthGraph extractRobotCommunicationSubgraph() {
+        LabyrinthGraph sub = new LabyrinthGraph();
+        for (int i = 0; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            if (e instanceof Robot) { sub.addVertex(e); }
+        }
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() == RelationType.COMMUNICATES_WITH) {
+                Entity from = entities.get(edge.from());
+                Entity to = entities.get(edge.to());
+                sub.addEventEdge(from.getId(), to.getId(), RelationType.COMMUNICATES_WITH, edge.getTimestamp());
+            }
+        }
+        return sub;
+    }
+
+    /**
+     * R8d: Recomenda o melhor artefacto acessível a partir de startRoomId para um robô,
+     * respeitando a bateria disponível (custo ENERGY <= bateria).
+     *
+     * @param robotId - ID do robô
+     * @param startRoomId - ID da sala inicial
+     * @param priorityWeight - peso usado para devolver o caminho escolhido
+     * @return melhor rota encontrada ou {@code null}
+     */
+    public PathResult recommendBestArtefactRoute(String robotId, String startRoomId, WeightType priorityWeight) {
+        Entity robotEntity = getEntity(robotId);
+        if (!(robotEntity instanceof Robot)) { throw new IllegalArgumentException("O id nao pertence a um Robot: " + robotId); }
+        Robot robot = (Robot) robotEntity;
+        PathResult bestRoute = null;
+        double bestScore = -1.0;
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge loc = edges.get(i);
+            if (loc.getRelation() != RelationType.LOCATED_IN) { continue; }
+
+            Entity artEntity = entities.get(loc.from());
+            Entity roomEntity = entities.get(loc.to());
+            if (!(artEntity instanceof Artefact) || !(roomEntity instanceof Room)) { continue; }
+
+            Artefact art = (Artefact) artEntity;
+            Room room = (Room) roomEntity;
+            PathResult energyPath = shortestPath(startRoomId, room.getId(), WeightType.ENERGY);
+            if (energyPath == null || energyPath.getCost() > robot.getBateria()) { continue; }
+
+            PathResult chosenPath = (priorityWeight == WeightType.ENERGY)
+                    ? energyPath
+                    : shortestPath(startRoomId, room.getId(), priorityWeight);
+            if (chosenPath == null) { continue; }
+            double score = art.getScientificValue() / (energyPath.getCost() + 1.0);
+            if (score > bestScore) {
+                bestScore = score;
+                bestRoute = chosenPath;
+            }
+        }
+        return bestRoute;
+    }
+
+    /**
+     * R8e: Conta recolhas (COLLECTS) de uma categoria de artefacto numa zona,
+     * dentro do intervalo [start, end].
+     */
+    public int countArtefactsCollectedInZone(ZoneType zone, Class artefactType, Date start, Date end) {
+        int count = 0;
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() != RelationType.COLLECTS) { continue; }
+            Date ts = edge.getTimestamp();
+            if (start != null && ts.beforeDate(start)) { continue; }
+            if (end != null && ts.afterDate(end)) { continue; }
+            Entity art = entities.get(edge.to());
+            if (artefactType != null && !artefactType.isInstance(art)) { continue; }
+            if (zone == null) {
+                count++;
+            } else {
+                for (int j = 0; j < edges.size(); j++) {
+                    LabyrinthEdge loc = edges.get(j);
+                    if (loc.getRelation() == RelationType.LOCATED_IN && loc.from() == edge.to()) {
+                        Entity roomEntity = entities.get(loc.to());
+                        if (roomEntity instanceof Room) {
+                            Room r = (Room) roomEntity;
+                            if (r.getZone() == zone) {
+                                count++;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * R8f: Devolve os robôs que atravessaram salas com hazardIndex >= minHazard
+     * no intervalo [start, end].
+     */
+    public List<Robot> findRobotsInHazardousSectors(double minHazard, Date start, Date end) {
+        List<Robot> result = new ArrayList<>();
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() != RelationType.TRAVERSES) { continue; }
+            Date ts = edge.getTimestamp();
+            if (start != null && ts.beforeDate(start)) { continue; }
+            if (end != null && ts.afterDate(end)) { continue; }
+            Entity from = entities.get(edge.from());
+            Entity to = entities.get(edge.to());
+            if (from instanceof Robot && to instanceof Room) {
+                Robot r = (Robot) from;
+                Room room = (Room) to;
+                if (room.getHazardIndex() >= minHazard && !result.contains(r)) {
+                    result.add(r);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * R8g: Devolve pares de robôs associados por comunicação direta ou por
+     * passagem na mesma sala dentro de [start, end].
+     */
+    public List<String> findAssociatedRobotsInTimeRange(Date start, Date end) {
+        List<String> associations = new ArrayList<>();
+
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() != RelationType.COMMUNICATES_WITH) { continue; }
+            Date ts = edge.getTimestamp();
+            if (start != null && ts.beforeDate(start)) { continue; }
+            if (end != null && ts.afterDate(end)) { continue; }
+            String pair = entities.get(edge.from()).getId() + " <-> " + entities.get(edge.to()).getId()
+                    + " (comunicacao)";
+            if (!associations.contains(pair)) {
+                associations.add(pair);
+            }
+        }
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge e1 = edges.get(i);
+            if (e1.getRelation() != RelationType.TRAVERSES) { continue; }
+            Date ts1 = e1.getTimestamp();
+            if (start != null && ts1.beforeDate(start)) { continue; }
+            if (end != null && ts1.afterDate(end)) { continue; }
+            for (int j = i + 1; j < edges.size(); j++) {
+                LabyrinthEdge e2 = edges.get(j);
+                if (e2.getRelation() != RelationType.TRAVERSES) { continue; }
+                Date ts2 = e2.getTimestamp();
+                if (start != null && ts2.beforeDate(start)) { continue; }
+                if (end != null && ts2.afterDate(end)) { continue; }
+                if (e1.to() == e2.to() && e1.from() != e2.from()) {
+                    String r1 = entities.get(e1.from()).getId();
+                    String r2 = entities.get(e2.from()).getId();
+                    String roomId = entities.get(e1.to()).getId();
+                    String pair = r1 + " & " + r2 + " (sala " + roomId + ")";
+                    if (!associations.contains(pair)) {
+                        associations.add(pair);
+                    }
+                }
+            }
+        }
+        return associations;
     }
 
     public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
