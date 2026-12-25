@@ -110,12 +110,34 @@ public class TestGraph {
         }
     }
 
+    public static void testConnectivity() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new Room("S3", ZoneType.SAFE, "S-03", 1, new Date(), 0.5));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addMapEdge("S2", "S3", RelationType.CORRIDOR, 5, 2, 1, 3);
+        g.addMapEdge("S1", "S3", RelationType.CORRIDOR, 8, 8, 4, 12);
+
+        System.out.println("Fraca (esperado true):   " + g.isConnected(false));
+        System.out.println("Forte (esperado false):  " + g.isConnected(true));
+
+        g.addMapEdge("S3", "S1", RelationType.CORRIDOR, 8, 8, 4, 12);
+        System.out.println("Forte com S3->S1 (esperado true): " + g.isConnected(true));
+
+        g.addVertex(new Room("S4", ZoneType.SAFE, "S-04", 1, new Date(), 0.5));
+        System.out.println("Com S4 isolada, fraca (esperado false): " + g.isConnected(false));
+        System.out.println("Com S4 isolada, forte (esperado false): " + g.isConnected(true));
+    }
+
 
     public static void main(String[] args) {
         //testEdges();
         //testVertices();
         //testEdgesInGraph();
         //testDijkstra();
-        testShortestPath();
+        //testShortestPath();
+        testConnectivity();
     }
 }

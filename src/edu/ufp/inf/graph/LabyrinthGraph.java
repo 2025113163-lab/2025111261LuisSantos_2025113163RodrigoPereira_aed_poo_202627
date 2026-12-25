@@ -9,6 +9,10 @@ import edu.princeton.cs.algs4.DirectedEdge;
 import java.util.Collections;
 import java.util.List;
 import edu.princeton.cs.algs4.DijkstraSP;
+import edu.princeton.cs.algs4.Digraph;
+import edu.princeton.cs.algs4.DirectedDFS;
+import edu.princeton.cs.algs4.KosarajuSharirSCC;
+
 
 
 public class LabyrinthGraph {
@@ -164,6 +168,65 @@ public class LabyrinthGraph {
         for (DirectedEdge e : sp.pathTo(to)){
         }
         return new PathResult(sp.distTo(to), path);
+    }
+
+    public boolean isConnected(boolean strong) {
+        // constrói um Digraph (sem pesos) com entities.size() vértices
+        Digraph dg = new Digraph(entities.size());
+
+        // para cada aresta CORRIDOR em edges: addEdge(from, to)
+        // se !strong, acrescenta também addEdge(to, from)
+        for (LabyrinthEdge e : edges) {
+            if (e.getRelation() != RelationType.CORRIDOR) {
+                continue;
+            }
+
+            dg.addEdge(e.from(), e.to());
+
+            if (!strong) {
+                dg.addEdge(e.to(), e.from());
+            }
+        }
+
+        // recolhe os índices das salas (entities.get(i) instanceof Room)
+        List<Integer> rooms = new ArrayList<>();
+
+        for (int i = 0; i < entities.size(); i++) {
+            if (entities.get(i) instanceof Room) {
+                rooms.add(i);
+            }
+        }
+
+        // se houver 0 ou 1 salas -> devolve true
+        if (rooms.size() <= 1) {
+            return true;
+        }
+
+        // strong: KosarajuSharirSCC, e todas as salas têm de estar
+        // no mesmo componente da primeira (stronglyConnected)
+        int first = rooms.get(0);
+
+        if (strong) {
+            KosarajuSharirSCC scc = new KosarajuSharirSCC(dg);
+
+            for (int room : rooms) {
+                if (!scc.stronglyConnected(first, room)) {
+                    return false;
+                }
+            }
+        } else {
+            // fraca: DirectedDFS a partir da primeira sala,
+            // todas as salas marked
+            DirectedDFS dfs = new DirectedDFS(dg, first);
+
+            for (int room : rooms) {
+                if (!dfs.marked(room)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
