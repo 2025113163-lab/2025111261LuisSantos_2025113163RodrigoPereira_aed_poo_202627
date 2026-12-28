@@ -3,7 +3,9 @@ package edu.ufp.inf.graph;
 import edu.princeton.cs.algs4.DirectedEdge;
 import edu.ufp.inf.labirinto.Date;
 
-public class LabyrinthEdge extends DirectedEdge {
+import java.io.Serializable;
+
+public class LabyrinthEdge extends DirectedEdge implements Serializable {
 
     /** Tipo de relação que a aresta representa. */
     private final RelationType relation;
@@ -19,6 +21,8 @@ public class LabyrinthEdge extends DirectedEdge {
     private final Date timestamp;
     /** Número de ordem do evento, para desempatar eventos do mesmo dia. */
     private final long sequence;
+
+    private static final long serialVersionUID = 1L;
 
     /**
      * Cria uma aresta de MAPA (com pesos e sem timestamp).
@@ -92,9 +96,8 @@ public class LabyrinthEdge extends DirectedEdge {
     public double getRadiation() { return radiation; }
     public double getTime() { return time; }
     public long getSequence() { return sequence; }
-    public Date getTimestamp() {
-        return (timestamp != null) ? new Date(timestamp) : null;
-    }
+    public Date getTimestamp() { return (timestamp != null) ? new Date(timestamp) : null; }
+
     public double getWeight(WeightType t) {
         switch (t) {
             case DISTANCE:

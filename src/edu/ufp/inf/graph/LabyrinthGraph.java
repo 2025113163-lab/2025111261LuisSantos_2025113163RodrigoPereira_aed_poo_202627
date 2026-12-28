@@ -12,14 +12,18 @@ import edu.princeton.cs.algs4.DijkstraSP;
 import edu.princeton.cs.algs4.Digraph;
 import edu.princeton.cs.algs4.DirectedDFS;
 import edu.princeton.cs.algs4.KosarajuSharirSCC;
+import java.io.Serializable;
+import java.io.ObjectOutputStream;
+import java.io.ObjectInputStream;
+import java.io.IOException;
 
 
-
-public class LabyrinthGraph {
-    private final SeparateChainingHashST<String, Integer> IndexById;
+public class LabyrinthGraph implements Serializable {
+    private transient SeparateChainingHashST<String, Integer> IndexById;
     private final ArrayList<Entity> entities;
-    private final ArrayList<LabyrinthEdge> edges;
+    private transient ArrayList<LabyrinthEdge> edges;
     private long nextSequence;
+    private static final long serialVersionUID = 1L;
 
 
     public LabyrinthGraph() {
@@ -443,6 +447,55 @@ public class LabyrinthGraph {
         }
         return associations;
     }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        out.writeInt(edges.size());
+        for (LabyrinthEdge edge : edges) {
+            out.writeObject(edge.getRelation());
+            out.writeInt(edge.from());
+            out.writeInt(edge.to());
+            if (edge.getRelation().isMap()) {
+                out.writeDouble(edge.getDistance());
+                out.writeDouble(edge.getEnergy());
+                out.writeDouble(edge.getRadiation());
+                out.writeDouble(edge.getTime());
+            } else {
+            out.writeObject(edge.getTimestamp());
+            out.writeLong(edge.getSequence());
+            }
+        }
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        this.IndexById = new SeparateChainingHashST<>();
+        this.edges = new ArrayList<>();
+        for (int i = 0; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            this.IndexById.put(e.getId(), i);
+        }
+        int edgeCount = in.readInt();
+        for (int i = 0; i < edgeCount; i++) {
+            RelationType rel = (RelationType) in.readObject();
+            int from = in.readInt();
+            int to = in.readInt();
+            LabyrinthEdge edge;
+            if (rel.isMap()) {
+                double distance = in.readDouble();
+                double energy = in.readDouble();
+                double radiation = in.readDouble();
+                double time = in.readDouble();
+                edge = new LabyrinthEdge(from, to, rel, distance, energy, radiation, time);
+            } else {
+                Date timestamp = (Date) in.readObject();
+                long sequence = in.readLong();
+                edge = new LabyrinthEdge(from, to, rel, timestamp, sequence);
+            }
+            this.edges.add(edge);
+        }
+    }
+
 
     public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
         // cria new EdgeWeightedDigraph(entities.size())

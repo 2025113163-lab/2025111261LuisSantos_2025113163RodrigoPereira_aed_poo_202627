@@ -131,6 +131,93 @@ public class TestGraph {
         System.out.println("Com S4 isolada, forte (esperado false): " + g.isConnected(true));
     }
 
+    public static void testSerialization() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+
+        java.io.FileOutputStream fos = null;
+        java.io.ObjectOutputStream oos = null;
+        try {
+            fos = new java.io.FileOutputStream("data/test_graph.bin");
+            oos = new java.io.ObjectOutputStream(fos);
+            oos.writeObject(g);
+            System.out.println("OK: serializou sem erro");
+        } catch (Exception e) {
+            System.out.println("FALHOU (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+        } finally {
+            try {
+                if (oos != null) {
+                    oos.close();
+                } else if (fos != null) {
+                    fos.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
+    }
+
+    public static void testSerializationRoundTrip() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addEventEdge("R1", "S2", RelationType.TRAVERSES, new Date());
+
+        java.io.FileOutputStream fos = null;
+        java.io.ObjectOutputStream oos = null;
+        try {
+            java.io.File dir = new java.io.File("data");
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            fos = new java.io.FileOutputStream("data/test_graph.bin");
+            oos = new java.io.ObjectOutputStream(fos);
+            oos.writeObject(g);
+            System.out.println("OK: escreveu data/test_graph.bin");
+        } catch (Exception e) {
+            System.out.println("FALHOU escrita (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+            return;
+        } finally {
+            try {
+                if (oos != null) {
+                    oos.close();
+                } else if (fos != null) {
+                    fos.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
+
+        java.io.FileInputStream fis = null;
+        java.io.ObjectInputStream ois = null;
+        try {
+            fis = new java.io.FileInputStream("data/test_graph.bin");
+            ois = new java.io.ObjectInputStream(fis);
+            LabyrinthGraph lido = (LabyrinthGraph) ois.readObject();
+
+            System.out.println("Vertices (esperado 3): " + lido.vertexCount());
+            System.out.println("Arestas  (esperado 2): " + lido.edgeCount());
+            System.out.println("Indice S2 (esperado 1): " + lido.getIndexById("S2"));
+            System.out.println("Caminho S1->S2: " + lido.shortestPath("S1", "S2", WeightType.DISTANCE));
+        } catch (Exception e) {
+            System.out.println("FALHOU leitura (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+        } finally {
+            try {
+                if (ois != null) {
+                    ois.close();
+                } else if (fis != null) {
+                    fis.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
+    }
+
+
+
 
     public static void main(String[] args) {
         //testEdges();
@@ -138,6 +225,8 @@ public class TestGraph {
         //testEdgesInGraph();
         //testDijkstra();
         //testShortestPath();
-        testConnectivity();
+        //testConnectivity();
+        //testSerialization();
+        testSerializationRoundTrip();
     }
 }
