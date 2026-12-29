@@ -4,7 +4,9 @@ package edu.ufp.inf.graph;
 import edu.princeton.cs.algs4.DirectedEdge;
 import edu.ufp.inf.labirinto.Date;
 
-public class LabyrinthEdge extends DirectedEdge {
+import java.io.Serializable;
+
+public class LabyrinthEdge extends DirectedEdge implements Serializable {
 
     /** Tipo de relaÃ§Ã£o que a aresta representa. */
     private final RelationType relation;
@@ -20,6 +22,8 @@ public class LabyrinthEdge extends DirectedEdge {
     private final Date timestamp;
     /** NÃºmero de ordem do evento, para desempatar eventos do mesmo dia. */
     private final long sequence;
+
+    private static final long serialVersionUID = 1L;
 
     /**
      * Cria uma aresta de MAPA (com pesos e sem timestamp).
@@ -93,9 +97,8 @@ public class LabyrinthEdge extends DirectedEdge {
     public double getRadiation() { return radiation; }
     public double getTime() { return time; }
     public long getSequence() { return sequence; }
-    public Date getTimestamp() {
-        return (timestamp != null) ? new Date(timestamp) : null;
-    }
+    public Date getTimestamp() { return (timestamp != null) ? new Date(timestamp) : null; }
+
     public double getWeight(WeightType t) {
         switch (t) {
             case DISTANCE:
@@ -145,14 +148,18 @@ import edu.princeton.cs.algs4.DijkstraSP;
 import edu.princeton.cs.algs4.Digraph;
 import edu.princeton.cs.algs4.DirectedDFS;
 import edu.princeton.cs.algs4.KosarajuSharirSCC;
+import java.io.Serializable;
+import java.io.ObjectOutputStream;
+import java.io.ObjectInputStream;
+import java.io.IOException;
 
 
-
-public class LabyrinthGraph {
-    private final SeparateChainingHashST<String, Integer> IndexById;
+public class LabyrinthGraph implements Serializable {
+    private transient SeparateChainingHashST<String, Integer> IndexById;
     private final ArrayList<Entity> entities;
-    private final ArrayList<LabyrinthEdge> edges;
+    private transient ArrayList<LabyrinthEdge> edges;
     private long nextSequence;
+    private static final long serialVersionUID = 1L;
 
 
     public LabyrinthGraph() {
@@ -577,6 +584,55 @@ public class LabyrinthGraph {
         return associations;
     }
 
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        out.writeInt(edges.size());
+        for (LabyrinthEdge edge : edges) {
+            out.writeObject(edge.getRelation());
+            out.writeInt(edge.from());
+            out.writeInt(edge.to());
+            if (edge.getRelation().isMap()) {
+                out.writeDouble(edge.getDistance());
+                out.writeDouble(edge.getEnergy());
+                out.writeDouble(edge.getRadiation());
+                out.writeDouble(edge.getTime());
+            } else {
+            out.writeObject(edge.getTimestamp());
+            out.writeLong(edge.getSequence());
+            }
+        }
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        this.IndexById = new SeparateChainingHashST<>();
+        this.edges = new ArrayList<>();
+        for (int i = 0; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            this.IndexById.put(e.getId(), i);
+        }
+        int edgeCount = in.readInt();
+        for (int i = 0; i < edgeCount; i++) {
+            RelationType rel = (RelationType) in.readObject();
+            int from = in.readInt();
+            int to = in.readInt();
+            LabyrinthEdge edge;
+            if (rel.isMap()) {
+                double distance = in.readDouble();
+                double energy = in.readDouble();
+                double radiation = in.readDouble();
+                double time = in.readDouble();
+                edge = new LabyrinthEdge(from, to, rel, distance, energy, radiation, time);
+            } else {
+                Date timestamp = (Date) in.readObject();
+                long sequence = in.readLong();
+                edge = new LabyrinthEdge(from, to, rel, timestamp, sequence);
+            }
+            this.edges.add(edge);
+        }
+    }
+
+
     public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
         // cria new EdgeWeightedDigraph(entities.size())
         // para cada aresta e da lista edges:
@@ -810,6 +866,93 @@ public class TestGraph {
         System.out.println("Com S4 isolada, forte (esperado false): " + g.isConnected(true));
     }
 
+    public static void testSerialization() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+
+        java.io.FileOutputStream fos = null;
+        java.io.ObjectOutputStream oos = null;
+        try {
+            fos = new java.io.FileOutputStream("data/test_graph.bin");
+            oos = new java.io.ObjectOutputStream(fos);
+            oos.writeObject(g);
+            System.out.println("OK: serializou sem erro");
+        } catch (Exception e) {
+            System.out.println("FALHOU (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+        } finally {
+            try {
+                if (oos != null) {
+                    oos.close();
+                } else if (fos != null) {
+                    fos.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
+    }
+
+    public static void testSerializationRoundTrip() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, new Date(), 0.5));
+        g.addVertex(new Room("S2", ZoneType.SAFE, "S-02", 1, new Date(), 0.5));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, new Date(), 10.0));
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
+        g.addEventEdge("R1", "S2", RelationType.TRAVERSES, new Date());
+
+        java.io.FileOutputStream fos = null;
+        java.io.ObjectOutputStream oos = null;
+        try {
+            java.io.File dir = new java.io.File("data");
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            fos = new java.io.FileOutputStream("data/test_graph.bin");
+            oos = new java.io.ObjectOutputStream(fos);
+            oos.writeObject(g);
+            System.out.println("OK: escreveu data/test_graph.bin");
+        } catch (Exception e) {
+            System.out.println("FALHOU escrita (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+            return;
+        } finally {
+            try {
+                if (oos != null) {
+                    oos.close();
+                } else if (fos != null) {
+                    fos.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
+
+        java.io.FileInputStream fis = null;
+        java.io.ObjectInputStream ois = null;
+        try {
+            fis = new java.io.FileInputStream("data/test_graph.bin");
+            ois = new java.io.ObjectInputStream(fis);
+            LabyrinthGraph lido = (LabyrinthGraph) ois.readObject();
+
+            System.out.println("Vertices (esperado 3): " + lido.vertexCount());
+            System.out.println("Arestas  (esperado 2): " + lido.edgeCount());
+            System.out.println("Indice S2 (esperado 1): " + lido.getIndexById("S2"));
+            System.out.println("Caminho S1->S2: " + lido.shortestPath("S1", "S2", WeightType.DISTANCE));
+        } catch (Exception e) {
+            System.out.println("FALHOU leitura (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+        } finally {
+            try {
+                if (ois != null) {
+                    ois.close();
+                } else if (fis != null) {
+                    fis.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
+    }
+
+
+
 
     public static void main(String[] args) {
         //testEdges();
@@ -817,7 +960,9 @@ public class TestGraph {
         //testEdgesInGraph();
         //testDijkstra();
         //testShortestPath();
-        testConnectivity();
+        //testConnectivity();
+        //testSerialization();
+        testSerializationRoundTrip();
     }
 }
 

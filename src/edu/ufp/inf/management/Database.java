@@ -11,6 +11,10 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 
 
 public class Database implements ManageEntities, ManageSearches, Serializable {
@@ -452,5 +456,53 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
       }
     }
     return results;
+  }
+
+  public void saveToFile(String filename) throws IOException {
+    try(ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(filename))) {
+      //Guardar Robots, Artefactos, Rooms, Estacoes e Entidades arquivadas
+      out.writeInt(robots.size());
+      out.writeInt(artefacts.size());
+      out.writeInt(rooms.size());
+      out.writeInt(stations.size());
+      out.writeInt(archivedEntities.size());
+      for (String id : robots.keys()) { out.writeObject(robots.get(id)); }
+      for (String id : artefacts.keys()) { out.writeObject(artefacts.get(id)); }
+      for (String id : rooms.keys()) { out.writeObject(rooms.get(id)); }
+      for (String id : stations.keys()) { out.writeObject(stations.get(id)); }
+      for (String id : archivedEntities.keys()) { out.writeObject(archivedEntities.get(id)); }
+    }
+  }
+
+  public static Database loadFromFile(String filename) throws IOException, ClassNotFoundException {
+    Database db = new Database();
+    try(ObjectInputStream in = new ObjectInputStream(new FileInputStream(filename))) {
+      int numRobots = in.readInt();
+      int numArtefacts = in.readInt();
+      int numRooms = in.readInt();
+      int numStations = in.readInt();
+      int numArchived = in.readInt();
+      for (int i = 0; i < numRobots; i++) {
+        Robot r = (Robot) in.readObject();
+        db.insertRobot(r);
+      }
+      for (int i = 0; i < numArtefacts; i++) {
+        Artefact a = (Artefact) in.readObject();
+        db.insertArtefact(a);
+      }
+      for (int i = 0; i < numRooms; i++) {
+        Room r = (Room) in.readObject();
+        db.insertRoom(r);
+      }
+      for (int i = 0; i < numStations; i++) {
+        MaintenanceStation s = (MaintenanceStation) in.readObject();
+        db.insertStation(s);
+      }
+      for (int i = 0; i < numArchived; i++) {
+        Entity e = (Entity) in.readObject();
+        db.archivedEntities.put(e.getId(), e);
+      }
+    }
+    return db;
   }
 }

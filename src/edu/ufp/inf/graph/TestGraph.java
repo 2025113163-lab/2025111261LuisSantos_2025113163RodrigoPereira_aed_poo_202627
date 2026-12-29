@@ -5,8 +5,8 @@ import edu.ufp.inf.labirinto.*;
 import edu.princeton.cs.algs4.EdgeWeightedDigraph;
 import edu.princeton.cs.algs4.DijkstraSP;
 import edu.princeton.cs.algs4.DirectedEdge;
-
-
+import edu.ufp.inf.management.Database;
+import java.io.IOException;
 
 public class TestGraph {
     /** Testa a criação de arestas de mapa e de evento (R7). */
@@ -216,8 +216,118 @@ public class TestGraph {
         }
     }
 
+    // ---- Colar dentro da classe TestGraph (precisa de: import edu.ufp.inf.labirinto.*;) ----
 
+    /** Auxiliar: cria uma data de 2026 com dia e mês. */
+    private static Date d(int dia, int mes) {
+        return new Date((short) dia, (short) mes, 2026);
+    }
 
+    /** Testa as alíneas R8b, R8d, R8e, R8f e R8g num grafo pequeno. */
+    public static void testR8() {
+        LabyrinthGraph g = new LabyrinthGraph();
+        g.addVertex(new Room("S1", ZoneType.SAFE, "S-01", 1, d(1, 1), 0.5));
+        g.addVertex(new Room("S2", ZoneType.HAZARDOUS, "S-02", 1, d(1, 1), 8.0));
+        g.addVertex(new Room("S3", ZoneType.HAZARDOUS, "S-03", 1, d(1, 1), 9.0));
+        g.addVertex(new ExplorerRobot("R1", "Scout", 80, RobotStatus.ACTIVE, d(1, 1), 5));
+        g.addVertex(new ExplorerRobot("R2", "Scout2", 5, RobotStatus.ACTIVE, d(1, 1), 5));
+        g.addVertex(new TechRelic("A1", 1, 90, 1, "relíquia"));
+        g.addVertex(new EnergyCrystal("A2", 1, 40, 1, "cristal"));
+
+        // mapa: corredores e localização dos artefactos
+        g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 5, 4, 1, 2);
+        g.addMapEdge("S2", "S3", RelationType.CORRIDOR, 5, 2, 1, 2);
+        g.addMapEdge("S1", "S3", RelationType.CORRIDOR, 5, 8, 1, 2);
+        g.addMapEdge("A1", "S3", RelationType.LOCATED_IN, 0, 0, 0, 0);
+        g.addMapEdge("A2", "S2", RelationType.LOCATED_IN, 0, 0, 0, 0);
+
+        // eventos (março de 2026)
+        g.addEventEdge("R1", "S2", RelationType.TRAVERSES, d(10, 3));
+        g.addEventEdge("R2", "S2", RelationType.TRAVERSES, d(11, 3));
+        g.addEventEdge("R1", "A1", RelationType.COLLECTS, d(12, 3));
+        g.addEventEdge("R1", "R2", RelationType.COMMUNICATES_WITH, d(13, 3));
+
+        // R8b: subgrafos
+        LabyrinthGraph perigosas = g.extractHazardousRoomSubgraph(7.0);
+        System.out.println("R8b salas perigosas: " + perigosas.vertexCount() + " vértices (esperado 2), "
+                + perigosas.edgeCount() + " arestas (esperado 1)");
+        LabyrinthGraph comunicacao = g.extractRobotCommunicationSubgraph();
+        System.out.println("R8b comunicação: " + comunicacao.vertexCount() + " vértices (esperado 2), "
+                + comunicacao.edgeCount() + " arestas (esperado 1)");
+
+        // R8d: recomendação (a bateria limita o que o robot alcança)
+        System.out.println("R8d R1 (bateria 80): " + g.recommendBestArtefactRoute("R1", "S1", WeightType.ENERGY)
+                + "   (esperado: Custo 6.0: S1 -> S2 -> S3)");
+        System.out.println("R8d R2 (bateria 5):  " + g.recommendBestArtefactRoute("R2", "S1", WeightType.ENERGY)
+                + "   (esperado: Custo 4.0: S1 -> S2)");
+
+        // R8e: recolhas por zona, categoria e intervalo
+        System.out.println("R8e TechRelic em HAZARDOUS (março): "
+                + g.countArtefactsCollectedInZone(ZoneType.HAZARDOUS, TechRelic.class, d(1, 3), d(31, 3)) + " (esperado 1)");
+        System.out.println("R8e EnergyCrystal (março): "
+                + g.countArtefactsCollectedInZone(null, EnergyCrystal.class, d(1, 3), d(31, 3)) + " (esperado 0)");
+
+        // R8f: robots em setores perigosos num período
+        System.out.println("R8f março: " + g.findRobotsInHazardousSectors(7.0, d(1, 3), d(31, 3)).size() + " (esperado 2)");
+        System.out.println("R8f abril: " + g.findRobotsInHazardousSectors(7.0, d(1, 4), d(30, 4)).size() + " (esperado 0)");
+
+        // R8g: robots associados (comunicaram ou passaram na mesma sala)
+        System.out.println("R8g: " + g.findAssociatedRobotsInTimeRange(d(1, 3), d(31, 3))
+                + "   (esperado: [R1 <-> R2 (comunicacao), R1 & R2 (sala S2)])");
+    }
+    // ---- Colar dentro da classe TestDatabase (precisa de: import edu.ufp.inf.labirinto.*; e import java.io.IOException;) ----
+
+    /** Auxiliar: cria uma data de 2026 com dia e mês. */
+    private static Date dt(int dia, int mes) {
+        return new Date((short) dia, (short) mes, 2026);
+    }
+
+    /** Testa a serialização binária da Database (R11): grava, lê e compara. */
+    public static void testR11() {
+        System.out.println("SERIALIZAÇÃO BINÁRIA (R11)");
+        Database db = new Database();
+
+        CargoRobot carga = new CargoRobot("R1", "Carga", 60, RobotStatus.IDLE, dt(1, 1), 50.0);
+        Robot explorador = new ExplorerRobot("R2", "Scout", 90, RobotStatus.ACTIVE, dt(2, 2), 5.0);
+        Artefact reliquia = new TechRelic("A1", 5.0, 80.0, 2, "reliquia");
+        db.insertRobot(carga);
+        db.insertRobot(explorador);
+        db.insertArtefact(reliquia);
+        db.insertArtefact(new EnergyCrystal("A2", 2.0, 40.0, 1, "cristal"));
+        db.insertRoom(new Room("S1", ZoneType.SAFE, "S-01", 1, dt(1, 1), 0.5));
+        db.insertStation(new MaintenanceStation("M1", 3));
+        carga.addArtefact(reliquia);                                            // o robot transporta a reliquia
+        db.registerMissionLog(new MissionLog(dt(5, 3), "recolha", carga, reliquia));
+
+        db.insertRobot(new ExplorerRobot("R3", "Apagado", 10, RobotStatus.OFFLINE, dt(1, 1), 5.0));
+        db.removeRobot("R3");                                                   // fica nas entidades arquivadas
+
+        try {
+            db.saveToFile("data/state.bin");
+            Database lida = Database.loadFromFile("data/state.bin");
+
+            System.out.println("Robots (bateria 0..100):  " + db.searchRobotsByBatteryAndVersion(null, 0, 100, null, null).size()
+                    + " -> " + lida.searchRobotsByBatteryAndVersion(null, 0, 100, null, null).size() + "   (esperado 2 -> 2)");
+            System.out.println("Robots (bateria 80..100): " + db.searchRobotsByBatteryAndVersion(null, 80, 100, null, null).size()
+                    + " -> " + lida.searchRobotsByBatteryAndVersion(null, 80, 100, null, null).size() + "   (esperado 1 -> 1)");
+            System.out.println("Artefactos:               " + db.searchArtefactsByCriteria(null, -1, 0, 100, 0, 100).size()
+                    + " -> " + lida.searchArtefactsByCriteria(null, -1, 0, 100, 0, 100).size() + "   (esperado 2 -> 2)");
+            System.out.println("Salas (datas):            " + db.searchRoomsByZoneSecurityAndDate(null, -1, dt(1, 1), dt(31, 12)).size()
+                    + " -> " + lida.searchRoomsByZoneSecurityAndDate(null, -1, dt(1, 1), dt(31, 12)).size() + "   (esperado 1 -> 1)");
+            System.out.println("Logs (datas):             " + db.searchMissionLogsByArtefactAndDate(null, dt(1, 1), dt(31, 12)).size()
+                    + " -> " + lida.searchMissionLogsByArtefactAndDate(null, dt(1, 1), dt(31, 12)).size() + "   (esperado 1 -> 1)");
+            System.out.println("Arquivadas:               " + db.getArchivedEntities().size()
+                    + " -> " + lida.getArchivedEntities().size() + "   (esperado 1 -> 1)");
+
+            // o artefacto transportado tem de ser o mesmo objeto que está na tabela dos artefactos
+            CargoRobot cargaLida = (CargoRobot) lida.searchRobotsByNameAndStatus("carga", null, null).get(0);
+            Artefact reliquiaLida = lida.searchArtefactsByDescAndValue("reliquia", null, 0).get(0);
+            System.out.println("Carga e tabela partilham o mesmo objeto: "
+                    + (cargaLida.getArtifacts().get(0) == reliquiaLida) + "   (esperado true)");
+        } catch (IOException | ClassNotFoundException e) {
+            System.out.println("ERRO: " + e);
+        }
+    }
 
     public static void main(String[] args) {
         //testEdges();
@@ -227,6 +337,8 @@ public class TestGraph {
         //testShortestPath();
         //testConnectivity();
         //testSerialization();
-        testSerializationRoundTrip();
+        //testSerializationRoundTrip();
+        //testR8();
+        testR11();
     }
 }
