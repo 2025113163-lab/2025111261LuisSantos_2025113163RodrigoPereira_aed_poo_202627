@@ -1,0 +1,3 @@
+# Script de teste R10c
+MOVE;R1;S2;MOVES_TO;10.0;72.0;1.0;5.0
+COLLECT;R1;A1;29;12;2026

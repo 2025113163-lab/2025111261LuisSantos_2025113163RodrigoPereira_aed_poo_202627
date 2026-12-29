@@ -19,7 +19,7 @@ import java.io.IOException;
 
 
 public class LabyrinthGraph implements Serializable {
-    private transient SeparateChainingHashST<String, Integer> IndexById;
+    private transient SeparateChainingHashST<String, Integer> indexById;
     private final ArrayList<Entity> entities;
     private transient ArrayList<LabyrinthEdge> edges;
     private long nextSequence;
@@ -27,7 +27,7 @@ public class LabyrinthGraph implements Serializable {
 
 
     public LabyrinthGraph() {
-        this.IndexById = new SeparateChainingHashST<>();
+        this.indexById = new SeparateChainingHashST<>();
         this.entities = new ArrayList<>();
         this.edges = new ArrayList<>();
         this.nextSequence = 0;
@@ -37,23 +37,28 @@ public class LabyrinthGraph implements Serializable {
         if (e == null) {
             throw new IllegalArgumentException("A entidade não pode ser null");
         }
-        if (IndexById.contains(e.getId())) {
+        if (indexById.contains(e.getId())) {
             throw new IllegalArgumentException("A entidade com id " + e.getId() + " já existe no grafo");
         }
         int index = entities.size();
         entities.add(e);
-        IndexById.put(e.getId(), index);
+        indexById.put(e.getId(), index);
         return index;
     }
 
     public int getIndexById(String id) {
         // se id for null, ou a tabela indexById não o contiver -> IllegalArgumentException
         // senão -> devolve o índice guardado na tabela
-        if (id == null || !IndexById.contains(id)) {
+        if (id == null || !indexById.contains(id)) {
             throw new IllegalArgumentException("O id não pode ser null e deve existir no grafo");
         } else {
-            return IndexById.get(id);
+            return indexById.get(id);
         }
+    }
+
+    public Entity getEntityAt(int index) {
+        if (index < 0 || index >= entities.size()) { throw new IndexOutOfBoundsException("Indice de vertice inválido: " + index); }
+        return entities.get(index);
     }
 
     public int addMapEdge(String fromId, String toId, RelationType relation,
@@ -61,8 +66,8 @@ public class LabyrinthGraph implements Serializable {
         if (fromId == null || toId == null) {
             throw new IllegalArgumentException("Os ids não podem ser null");
         }
-        Integer fromIndex = IndexById.get(fromId);
-        Integer toIndex = IndexById.get(toId);
+        Integer fromIndex = indexById.get(fromId);
+        Integer toIndex = indexById.get(toId);
         if (fromIndex == null || toIndex == null) {
             throw new IllegalArgumentException("Um dos ids não existe no grafo");
         }
@@ -81,8 +86,8 @@ public class LabyrinthGraph implements Serializable {
         if (fromId == null || toId == null) {
             throw new IllegalArgumentException("Os ids não podem ser null");
         }
-        Integer fromIndex = IndexById.get(fromId);
-        Integer toIndex = IndexById.get(toId);
+        Integer fromIndex = indexById.get(fromId);
+        Integer toIndex = indexById.get(toId);
         if (fromIndex == null || toIndex == null) {
             throw new IllegalArgumentException("Um dos ids não existe no grafo");
         }
@@ -469,11 +474,11 @@ public class LabyrinthGraph implements Serializable {
 
     private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
-        this.IndexById = new SeparateChainingHashST<>();
+        this.indexById = new SeparateChainingHashST<>();
         this.edges = new ArrayList<>();
         for (int i = 0; i < entities.size(); i++) {
             Entity e = entities.get(i);
-            this.IndexById.put(e.getId(), i);
+            this.indexById.put(e.getId(), i);
         }
         int edgeCount = in.readInt();
         for (int i = 0; i < edgeCount; i++) {
@@ -495,7 +500,6 @@ public class LabyrinthGraph implements Serializable {
             this.edges.add(edge);
         }
     }
-
 
     public EdgeWeightedDigraph buildDigraph(WeightType type, boolean mapOnly) {
         // cria new EdgeWeightedDigraph(entities.size())

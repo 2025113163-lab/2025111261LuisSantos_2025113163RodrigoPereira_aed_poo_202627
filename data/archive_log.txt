@@ -9,3 +9,6 @@
 [ARCHIVED Date{day=20, month=12, year=2026}] MaintenanceStation{id='M1', availableBays=3/4}
 [ARCHIVED Date{day=20, month=12, year=2026}] Robot{id='RX', nome='Teste', bateria=50, estado=ACTIVE, dataVersao=Date{day=20, month=12, year=2026}}
 [ARCHIVED Date{day=29, month=12, year=2026}] Robot{id='R3', nome='Apagado', bateria=10, estado=OFFLINE, dataVersao=Date{day=1, month=1, year=2026}}
+[ARCHIVED Date{day=29, month=12, year=2026}] MaintenanceStation{id='M1', availableBays=3/4}
+[ARCHIVED Date{day=29, month=12, year=2026}] Robot{id='RX', nome='Teste', bateria=50, estado=ACTIVE, dataVersao=Date{day=29, month=12, year=2026}}
+[ARCHIVED Date{day=29, month=12, year=2026}] Robot{id='R3', nome='Apagado', bateria=10, estado=OFFLINE, dataVersao=Date{day=1, month=1, year=2026}}

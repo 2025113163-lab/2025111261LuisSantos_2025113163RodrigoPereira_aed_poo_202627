@@ -55,8 +55,14 @@ public class TestGraph {
         g.addMapEdge("S1", "S2", RelationType.CORRIDOR, 10, 4, 2, 6);
         g.addEventEdge("R1", "A1", RelationType.COLLECTS, new Date());
         // devem falhar (cada um dentro de um try/catch)
-        g.addEventEdge("S1", "S2", RelationType.COLLECTS, new Date());   // sala para sala
-        g.addMapEdge("S1", "X9", RelationType.CORRIDOR, 1, 1, 1, 1);     // id que não existe
+        try {             // sala para sala
+            g.addEventEdge("S1", "S2", RelationType.COLLECTS, new Date());
+            System.out.println("Erro: falhado (COLLECTS S1 -> S2)");
+        } catch (IllegalArgumentException e) { System.out.println("Ok, Rejeitada: " + e.getMessage()); }
+        try {             // id que não existe
+            g.addMapEdge("S1", "X9", RelationType.CORRIDOR, 1, 1, 1, 1);
+            System.out.println("Erro: falhado (CORRIDOR S1 -> X9");
+        } catch (IllegalArgumentException e) { System.out.println("Ok, Rejeitada: " + e.getMessage()); }
     }
 
     public static void testDijkstra() {
@@ -332,13 +338,13 @@ public class TestGraph {
     public static void main(String[] args) {
         //testEdges();
         //testVertices();
-        //testEdgesInGraph();
+        testEdgesInGraph();
         //testDijkstra();
         //testShortestPath();
         //testConnectivity();
         //testSerialization();
         //testSerializationRoundTrip();
         //testR8();
-        testR11();
+        //testR11();
     }
 }
