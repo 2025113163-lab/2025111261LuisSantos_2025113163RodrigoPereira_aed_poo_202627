@@ -20,6 +20,7 @@ import java.io.ObjectOutputStream;
 public class Database implements ManageEntities, ManageSearches, Serializable {
 
   private static final String ARCHIVE_FILE_PATH = "data/archive_log.txt";
+  private static final long serialVersionUID = 1L;
 
   // R2: ST
   private final SeparateChainingHashST<String, Robot> robots;
@@ -220,6 +221,7 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
     return artefacts.get(id);
   }
 
+  public Room getRoom(String id){ return rooms.get(id); }
 
   // R2 e R4: Gestao de rooms
   @Override

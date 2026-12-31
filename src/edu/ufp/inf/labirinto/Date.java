@@ -34,12 +34,15 @@ public class Date implements Serializable, Comparable<Date> {
         this.year = year;
     }
 
+    private static final long serialVersionUID = 1L;
+
     /**
      * Copy constructor
      *
      * @param d - date to clone
      */
     public Date(Date d) {
+        if (d == null) { throw new IllegalArgumentException("Date cannot be null");}
         this.day = d.day;
         this.month = d.month;
         this.year = d.year;

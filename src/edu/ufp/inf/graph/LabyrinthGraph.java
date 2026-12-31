@@ -455,6 +455,7 @@ public class LabyrinthGraph implements Serializable {
 
     private void writeObject(ObjectOutputStream out) throws IOException {
         out.defaultWriteObject();
+        out.writeLong(nextSequence);
         out.writeInt(edges.size());
         for (LabyrinthEdge edge : edges) {
             out.writeObject(edge.getRelation());
@@ -474,6 +475,7 @@ public class LabyrinthGraph implements Serializable {
 
     private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
+        this.nextSequence = in.readLong();
         this.indexById = new SeparateChainingHashST<>();
         this.edges = new ArrayList<>();
         for (int i = 0; i < entities.size(); i++) {

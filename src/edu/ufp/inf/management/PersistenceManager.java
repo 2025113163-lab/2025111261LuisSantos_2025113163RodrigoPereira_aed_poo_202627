@@ -240,9 +240,10 @@ public class PersistenceManager {
             throw new IOException("Ficheiro nao encontrado: " + file.getPath());
         }
 
-        java.io.BufferedReader br = null;
-        try {
-            br = new java.io.BufferedReader(new java.io.FileReader(file));
+        List<String> pendinglines = new java.util.ArrayList<>();
+        List<Integer> pendingLineNumbers = new java.util.ArrayList<>();
+
+        try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(file))) {
             String line;
             int lineNumber = 0;
             while ((line = br.readLine()) != null) {
@@ -254,6 +255,9 @@ public class PersistenceManager {
                 String[] parts = trimmed.split(SEP, -1);
                 if ("MISSION".equals(parts[0])) {
                     Robot robot = db.getRobot(parts[1]);
+                    if (robot == null) {
+                        throw new IllegalArgumentException("Robot nao encontrado na linha " + lineNumber + ": " + parts[1]);
+                    }
                     Artefact artefact = null;
                     if (!(parts[2].isEmpty())) {
                         artefact = db.getArtefact(parts[2]);
@@ -264,6 +268,9 @@ public class PersistenceManager {
                     db.registerMissionLog(new MissionLog(ts, parts[6], robot, artefact));
                 } else if ("CARGO".equals(parts[0])) {
                     Robot robot = db.getRobot(parts[1]);
+                    if (robot == null) {
+                        throw new IllegalArgumentException("Robot nao encontrado na linha " + lineNumber + ": " + parts[1]);
+                    }
                     Artefact artefact = db.getArtefact(parts[2]);
                     if (!(robot instanceof CargoRobot)) {
                         throw new IllegalArgumentException("O robot não é de cargo, linha " + lineNumber + ": "  + parts[1]);
@@ -285,10 +292,6 @@ public class PersistenceManager {
                         db.insertRoom((Room) e);
                     } else {db.insertStation((MaintenanceStation) e);}
                 }
-            }
-        } finally {
-            if (br != null) {
-                br.close();
             }
         }
     }
@@ -327,7 +330,7 @@ public class PersistenceManager {
                 Robot robot = (Robot) graph.getEntity(fromId);
                 if (robot instanceof CargoRobot) {
                     Artefact artefacto = (Artefact) graph.getEntity(toId);
-                    if (!((CargoRobot) robot).addArtefact(artefacto)); {
+                    if (!((CargoRobot) robot).addArtefact(artefacto)) {
                         throw new IllegalArgumentException("O robot não tem espaco para o artefacto: " + fromId + "," + toId);
                     }
                 }
