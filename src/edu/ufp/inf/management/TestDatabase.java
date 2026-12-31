@@ -1,8 +1,13 @@
 package edu.ufp.inf.management;
 
 import edu.ufp.inf.labirinto.*;
+import edu.ufp.inf.graph.*;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.io.File;
+import java.util.List;
+
 
 public class TestDatabase {
 
@@ -130,9 +135,66 @@ public class TestDatabase {
         System.out.println("Logs que sobram após remover o robot (esperado 0): " + sobram);
     }
 
-    public static void main(String[] args) {
-        testR2();
-        testR3();
-        testR4();
+    /**
+     *  Requesito 10 Importacao e exportacao de text
+     * */
+
+    public static void testR10() throws IOException {
+        System.out.println("IMPORTAÇÃO E EXPORTAÇÃO DE TEXTO");
+        PersistenceManager pm = new PersistenceManager();
+
+        // Database (exportar e voltar a importar)
+        Database db = new Database();
+        Date d1 = new Date((short) 1, (short) 9, 2026);
+
+        Robot r1 = new CargoRobot("R1", "Hauler-Alpha", 75, RobotStatus.IDLE, d1, 60.0);
+        Artefact a1 = new TechRelic("A1", 4.5, 90.0, 2, "Processador Antigo");
+
+        db.insertRobot(r1);
+        db.insertArtefact(a1);
+        db.insertRoom(new Room("S1", ZoneType.SAFE, "SEC-A1", 1, d1, 0.2));
+        db.insertStation(new MaintenanceStation("M1", 3));
+        db.registerMissionLog(new MissionLog(d1, "Recolha de relíquia tecnológica", r1, a1));
+
+        CargoRobot cargo = (CargoRobot) db.getRobot("R1");
+        cargo.addArtefact(a1);
+
+        File dbfile = new File("data/test_r10_database.txt");
+        pm.exportDatabaseToTxt(dbfile, db);
+        Database dbnew = new Database();
+        pm.importDatabaseFromTxt(dbfile, dbnew);
+
+        dbnew.listRobots();
+        CargoRobot newcargo = (CargoRobot) dbnew.getRobot("R1");
+        System.out.println("Carga: " + newcargo.getArtifacts());
+        System.out.println("Logs: " + dbnew.getRobot("R1").getMissionLog());
+
+        // relatório de uma pesquisa
+        ArrayList<Artefact> resultado = dbnew.searchArtefactsByCriteria(null, -1, 0.0, 20.0, 0.0, 200.0);
+        File dbsearch = new File("data/test_r10_search.txt");
+        pm.exportSearchReportToTxt(dbsearch, "Artefact Search", resultado);
+
+        // grafo e missão
+        LabyrinthGraph graph = new LabyrinthGraph();
+
+        pm.importGraphFromTxt(new File("data/test_r10_state.txt"), graph);
+        File ficheiro = new File("data/test_r10_mission.txt");
+        List<String> log = pm.runBatchMission(ficheiro, graph);
+        System.out.println(log);
+
+        File file = new File("data/test_r10_result.txt");
+        pm.exportGraphToTxt(file, graph);
+
+        LabyrinthGraph graph2 = new LabyrinthGraph();
+        pm.importGraphFromTxt(new File("data/test_r10_result.txt"), graph2);
+        System.out.println("Vertex: " + graph2.vertexCount());
+        System.out.println("Edge: " + graph2.edgeCount());
+    }
+
+    public static void main(String[] args) throws IOException {
+        //testR2();
+        //testR3();
+        //testR4();
+        testR10();
     }
 }

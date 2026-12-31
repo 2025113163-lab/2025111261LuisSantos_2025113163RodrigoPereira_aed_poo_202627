@@ -106,7 +106,7 @@ public class PersistenceManager {
 
     public void exportGraphToTxt(File file, LabyrinthGraph graph) throws IOException {
         if (file == null || graph == null) {
-            throw new IllegalArgumentException("Ficheiro ou Grafo n podem ser Null.");
+            throw new IllegalArgumentException("Ficheiro ou Grafo nao podem ser Null.");
         }
         ensureParentDir(file);
         PrintWriter pw = null;
@@ -132,6 +132,63 @@ public class PersistenceManager {
         }
     }
 
+    public void exportDatabaseToTxt(File file, Database db) throws IOException {
+        if (file == null || db == null) {
+            throw new IllegalArgumentException("Ficheiro ou Database nao podem ser Null.");
+        }
+        ensureParentDir(file);
+        PrintWriter pw = null;
+        try {
+            pw = new PrintWriter(new FileWriter(file));
+            pw.println("# RoboLabyrinth database v1");
+
+            List<Robot> robots = db.searchRobotsByBatteryAndVersion(null, 0, 100, null, null);
+            for (int i = 0; i < robots.size(); i++) {
+                pw.println(formatEntityLine(robots.get(i)));
+            }
+            List<Artefact> artefacts = db.searchArtefactsByCriteria(null, -1, 0, Double.MAX_VALUE, 0, Double.MAX_VALUE);
+            for (int i = 0; i < artefacts.size(); i++) {
+                pw.println(formatEntityLine(artefacts.get(i)));
+            }
+            List<Room> rooms = db.searchRoomsByCodeZoneAndHazard(null, null, 0, Double.MAX_VALUE);
+            for (int i = 0; i < rooms.size(); i++) {
+                pw.println(formatEntityLine(rooms.get(i)));
+            }
+            List<MaintenanceStation> stations = db.getStations();
+            for (int i = 0; i < stations.size(); i++) {
+                pw.println(formatEntityLine(stations.get(i)));
+            }
+
+            for (int i = 0; i < robots.size(); i++) {
+                Robot robot = robots.get(i);
+
+                List<MissionLog> logs = robot.getMissionLog();
+                for (int j = 0; j < logs.size(); j++) {
+                    MissionLog log = logs.get(j);
+                    String artefactID = "";
+                    if (log.getArtefact() != null) {
+                        artefactID = log.getArtefact().getId();
+                    }
+                    Date ts = log.getTimestamp();
+                    pw.println("MISSION" + SEP + robot.getId() + SEP + artefactID + SEP +
+                            ts.getDay() + SEP + ts.getMonth() + SEP + ts.getYear() + SEP +
+                            sanitize(log.getDescription()));
+                }
+
+                if (robot instanceof CargoRobot) {
+                    CargoRobot cargo = (CargoRobot) robot;
+                    for (int j = 0; j < cargo.getArtifacts().size(); j++) {
+                        pw.println("CARGO" + SEP + cargo.getId() + SEP + cargo.getArtifacts().get(j).getId());
+                    }
+                }
+            }
+        } finally {
+            if (pw != null) {
+                pw.close();
+            }
+        }
+    }
+
     public void importGraphFromTxt(File file, LabyrinthGraph graph) throws IOException {
         if (file == null || graph == null) {
             throw new IllegalArgumentException("Ficheiro ou grafo n podem ser null.");
@@ -141,6 +198,7 @@ public class PersistenceManager {
         }
 
         List<String> edgeLines = new java.util.ArrayList<String>();
+        List<Integer> edgeLineNumbers = new java.util.ArrayList<Integer>();
         java.io.BufferedReader br = null;
         try {
             br = new java.io.BufferedReader(new java.io.FileReader(file));
@@ -154,12 +212,79 @@ public class PersistenceManager {
                 }
                 if (trimmed.startsWith("MAP_EDGE" + SEP) || trimmed.startsWith("EVENT_EDGE" + SEP)) {
                     edgeLines.add(trimmed);
+                    edgeLineNumbers.add(lineNumber);
                 } else {
-                    importEntityLine(trimmed, graph, lineNumber);
+                    Entity entity = parseEntity(trimmed, lineNumber);
+                    graph.addVertex(entity);
                 }
             }
             for (int i = 0; i < edgeLines.size(); i++) {
-                importEdgeLine(edgeLines.get(i), graph);
+                try {
+                    importEdgeLine(edgeLines.get(i), graph);
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("Erro na linha " + edgeLineNumbers.get(i) + ": " + e.getMessage());
+                }
+            }
+        } finally {
+            if (br != null) {
+                br.close();
+            }
+        }
+    }
+
+    public void importDatabaseFromTxt(File file, Database db) throws IOException {
+        if (file == null || db == null) {
+            throw new IllegalArgumentException("Ficheiro ou Database nao podem ser null.");
+        }
+        if (!file.exists()) {
+            throw new IOException("Ficheiro nao encontrado: " + file.getPath());
+        }
+
+        java.io.BufferedReader br = null;
+        try {
+            br = new java.io.BufferedReader(new java.io.FileReader(file));
+            String line;
+            int lineNumber = 0;
+            while ((line = br.readLine()) != null) {
+                lineNumber++;
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    continue;
+                }
+                String[] parts = trimmed.split(SEP, -1);
+                if ("MISSION".equals(parts[0])) {
+                    Robot robot = db.getRobot(parts[1]);
+                    Artefact artefact = null;
+                    if (!(parts[2].isEmpty())) {
+                        artefact = db.getArtefact(parts[2]);
+                    }
+                    Date ts = new Date((short) Integer.parseInt(parts[3]),
+                            (short) Integer.parseInt(parts[4]),
+                            Integer.parseInt(parts[5]));
+                    db.registerMissionLog(new MissionLog(ts, parts[6], robot, artefact));
+                } else if ("CARGO".equals(parts[0])) {
+                    Robot robot = db.getRobot(parts[1]);
+                    Artefact artefact = db.getArtefact(parts[2]);
+                    if (!(robot instanceof CargoRobot)) {
+                        throw new IllegalArgumentException("O robot não é de cargo, linha " + lineNumber + ": "  + parts[1]);
+                    }
+                    if (artefact == null) {
+                        throw new IllegalArgumentException("O Artefacto não exite:, linha " + lineNumber + ": " + parts[2]);
+                    }
+                    CargoRobot cargo = (CargoRobot) robot;
+                    if (!(cargo.addArtefact(artefact))) {
+                        throw new IllegalArgumentException("O robot não tem espaco para o artefacto, linha " + lineNumber + ": " + robot.getId() + "," + artefact.getId());
+                    }
+                } else {
+                    Entity e = parseEntity(trimmed, lineNumber);
+                    if (e instanceof Robot) {
+                        db.insertRobot((Robot) e);
+                    } else if (e instanceof Artefact) {
+                        db.insertArtefact((Artefact) e);
+                    } else if (e instanceof Room) {
+                        db.insertRoom((Room) e);
+                    } else {db.insertStation((MaintenanceStation) e);}
+                }
             }
         } finally {
             if (br != null) {
@@ -178,7 +303,7 @@ public class PersistenceManager {
             }
             String fromId = parts[1];
             String toId = parts[2];
-            edu.ufp.inf.graph.RelationType rel = edu.ufp.inf.graph.RelationType.valueOf(parts[3]);
+            RelationType rel = RelationType.valueOf(parts[3]);
             double distance = Double.parseDouble(parts[4]);
             double energy = Double.parseDouble(parts[5]);
             double radiation = Double.parseDouble(parts[6]);
@@ -193,17 +318,28 @@ public class PersistenceManager {
             }
             String fromId = parts[1];
             String toId = parts[2];
-            edu.ufp.inf.graph.RelationType rel = edu.ufp.inf.graph.RelationType.valueOf(parts[3]);
+
+            RelationType rel = RelationType.valueOf(parts[3]);
             Date ts = new Date((short) Integer.parseInt(parts[4]), (short) Integer.parseInt(parts[5]), Integer.parseInt(parts[6]));
-            int seq = Integer.parseInt(parts[7]);
             graph.addEventEdge(fromId, toId, rel, ts);
+
+            if (rel == RelationType.COLLECTS) {
+                Robot robot = (Robot) graph.getEntity(fromId);
+                if (robot instanceof CargoRobot) {
+                    Artefact artefacto = (Artefact) graph.getEntity(toId);
+                    if (!((CargoRobot) robot).addArtefact(artefacto)); {
+                        throw new IllegalArgumentException("O robot não tem espaco para o artefacto: " + fromId + "," + toId);
+                    }
+                }
+
+            }
             return;
         }
 
         throw new IllegalArgumentException("Tipo de aresta desconhecido: " + kind);
     }
 
-    private void importEntityLine(String line, LabyrinthGraph graph, int lineNumber) {
+    private Entity parseEntity(String line, int lineNumber) {
         String[] parts = line.split(SEP, -1);
         String kind = parts[0];
 
@@ -219,8 +355,7 @@ public class PersistenceManager {
                     (short) Integer.parseInt(parts[6]),
                     Integer.parseInt(parts[7]));
             double hazardIndex = Double.parseDouble(parts[8]);
-            graph.addVertex(new Room(id, zone, code, securityLevel, date, hazardIndex));
-            return;
+            return new Room(id, zone, code, securityLevel, date, hazardIndex);
         }
 
         if ("STATION".equals(kind)) {
@@ -230,8 +365,7 @@ public class PersistenceManager {
             String id = parts[1];
             int capacity = Integer.parseInt(parts[2]);
             int availableBays = Integer.parseInt(parts[3]);
-            graph.addVertex(new MaintenanceStation(id, capacity, availableBays));
-            return;
+            return new MaintenanceStation(id, capacity, availableBays);
         }
 
         if ("ROBOT_EXPLORER".equals(kind)) {
@@ -246,8 +380,7 @@ public class PersistenceManager {
                     (short) Integer.parseInt(parts[6]),
                     Integer.parseInt(parts[7]));
             double sensorRange = Double.parseDouble(parts[8]);
-            graph.addVertex(new ExplorerRobot(id, nome, (int)bateria, estado, dataVersao, sensorRange));
-            return;
+            return new ExplorerRobot(id, nome, (int)bateria, estado, dataVersao, sensorRange);
         }
 
         if ("ROBOT_CARGO".equals(kind)) {
@@ -262,8 +395,7 @@ public class PersistenceManager {
                     (short) Integer.parseInt(parts[6]),
                     Integer.parseInt(parts[7]));
             double capacidadeMaxima = Double.parseDouble(parts[8]);
-            graph.addVertex(new CargoRobot(id, nome, (int)bateria, estado, dataVersao, capacidadeMaxima));
-            return;
+            return new CargoRobot(id, nome, (int)bateria, estado, dataVersao, capacidadeMaxima);
         }
 
         if ("ARTEFACT_RELIC".equals(kind) || "ARTEFACT_CRYSTAL".equals(kind)
@@ -285,8 +417,7 @@ public class PersistenceManager {
             } else {
                 artefact = new TechRelic(id, weight, scientificValue, dangerLevel, description);
             }
-            graph.addVertex(artefact);
-            return;
+            return artefact;
         }
 
         throw new IllegalArgumentException("Tipo de entidade desconhecido na linha " + lineNumber + ": " + kind);
@@ -324,7 +455,7 @@ public class PersistenceManager {
     }
 
     private String findCurrentRoomId(String robotId, LabyrinthGraph graph) {
-        String roomId = null;   // null = robot ainda sem posição
+        String roomId = null;
         List<LabyrinthEdge> edges = graph.edgesFrom(robotId);
         for (int i = 0; i < edges.size(); i++) {
             LabyrinthEdge edge = edges.get(i);
@@ -347,6 +478,30 @@ public class PersistenceManager {
         return null;
     }
 
+    private String findArtefactRoomId(String artefactId, LabyrinthGraph graph) {
+        String roomID = null;
+        List<LabyrinthEdge> edges = graph.edgesFrom(artefactId);
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() == RelationType.LOCATED_IN) {
+                String toId = graph.getEntityAt(edge.to()).getId();
+                roomID = toId;
+            }
+        }
+        return roomID;
+    }
+
+    private boolean isCollected(String artefactId, LabyrinthGraph graph) {
+        List<LabyrinthEdge> edges = graph.getEdges();
+        for (int i = 0; i < edges.size(); i++) {
+            LabyrinthEdge edge = edges.get(i);
+            if (edge.getRelation() == RelationType.COLLECTS && graph.getEntityAt(edge.to()).getId().equals(artefactId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private String executeMissionCommand(String line, LabyrinthGraph graph, int lineNumber) {
         String[] parts = line.split(SEP, -1);
         String cmd = parts[0];
@@ -362,25 +517,25 @@ public class PersistenceManager {
                     Integer.parseInt(parts[5]));
 
             Entity entity = graph.getEntity(robotId);
-            if (!(entity instanceof edu.ufp.inf.labirinto.Robot)) {
+            if (!(entity instanceof Robot)) {
                 throw new IllegalArgumentException("Entidade não é um Robot: " + robotId);
             }
-            edu.ufp.inf.labirinto.Robot robot = (edu.ufp.inf.labirinto.Robot) entity;
+            Robot robot = (Robot) entity;
 
             if (robot.getEstado() == RobotStatus.OFFLINE) {
-                throw new IllegalArgumentException("Robot Offline " + lineNumber);
+                throw new IllegalArgumentException("Robot Offline: " + lineNumber);
             }
             String currentRoomId = findCurrentRoomId(robotId, graph);
             if (currentRoomId == null) {
-                throw new IllegalArgumentException("Room não encontrado " + lineNumber);
+                throw new IllegalArgumentException("Room não encontrado: " + lineNumber);
             }
             LabyrinthEdge corridor = findCorridor(currentRoomId, targetId, graph);
             if (corridor == null) {
-                throw new IllegalArgumentException("Corridor não encontrado " + lineNumber);
+                throw new IllegalArgumentException("Corridor não encontrado: " + lineNumber);
             }
             int cost = (int) Math.ceil(corridor.getEnergy());
             if ((robot.getBateria() - cost) < 0) {
-                throw new IllegalArgumentException("Bateria insuficiente no Robot " + lineNumber);
+                throw new IllegalArgumentException("Bateria insuficiente no Robot: " + lineNumber);
             }
 
             graph.addEventEdge(robotId, targetId, RelationType.TRAVERSES, ts);
@@ -405,25 +560,41 @@ public class PersistenceManager {
                     Integer.parseInt(parts[5]));
 
             Entity entity = graph.getEntity(robotId);
-            if (!(entity instanceof edu.ufp.inf.labirinto.Robot)) {
+            if (!(entity instanceof Robot)) {
                 throw new IllegalArgumentException("Entidade nao e um Robot: " + robotId);
+            } Robot robot = (Robot) entity;
+
+            Entity target = graph.getEntity(artefactId);
+            if (!(target instanceof Artefact)) {
+                throw new IllegalArgumentException("Entidade nao e um Artefacto: " + artefactId);
+            } Artefact artefact = (Artefact) target;
+
+            if (robot.getEstado() == RobotStatus.OFFLINE) {
+                throw new IllegalArgumentException("O Robot esta OFFLINE: " + robotId);
             }
+
+            String currentRoomId = findCurrentRoomId(robotId, graph);
+            if (currentRoomId == null || !(findCurrentRoomId(robotId, graph).equals(findArtefactRoomId(artefactId, graph)))) {
+                throw new IllegalArgumentException("O Robot e o Artefacto estao em salas diferentes: " + robotId + "," + artefactId);
+            }
+
+            if (isCollected(artefactId, graph)) {
+                throw new IllegalArgumentException("Artefacto ja coletado: " + artefactId);
+            }
+
+            if (robot instanceof CargoRobot) {
+                CargoRobot cargo = (CargoRobot) robot;
+                if ((cargo.getCurrentLoad() + artefact.getWeight()) > cargo.getCapacidadeMaxima()) {
+                    throw new IllegalArgumentException("O Robot não tem espaço para o artefacto: " + robotId);
+                } else {
+                    cargo.addArtefact(artefact);
+                }
+            }
+
             graph.addEventEdge(robotId, artefactId, edu.ufp.inf.graph.RelationType.COLLECTS, ts);
             return "COLLECT " + robotId + " -> " + artefactId;
         }
 
         throw new IllegalArgumentException("Comando de missao desconhecido na linha " + lineNumber + ": " + cmd);
     }
-
-//  -- Para testes apagar depois --
-    public static void main(String[] args) throws IOException {
-        PersistenceManager pm = new PersistenceManager();
-        LabyrinthGraph graph = new LabyrinthGraph();
-
-        pm.importGraphFromTxt(new File("data/test_r10_state.txt"), graph);
-        List<String> log = pm.runBatchMission(new File("data/test_r10_mission.txt"), graph);
-
-        System.out.println(log);
-    }
-
 }

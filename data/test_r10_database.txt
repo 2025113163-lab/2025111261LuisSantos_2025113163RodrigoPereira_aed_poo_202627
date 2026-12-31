@@ -1,0 +1,7 @@
+# RoboLabyrinth database v1
+ROBOT_CARGO;R1;Hauler-Alpha;75;IDLE;1;9;2026;60.0
+ARTEFACT_RELIC;A1;4.5;90.0;2;Processador Antigo
+ROOM;S1;SAFE;SEC-A1;1;1;9;2026;0.2
+STATION;M1;3;3
+MISSION;R1;A1;1;9;2026;Recolha de relíquia tecnológica
+CARGO;R1;A1

@@ -10,11 +10,13 @@ public interface ManageEntities {
     Robot removeRobot(String id);
     boolean editRobot(String id, String nome, int bateria, RobotStatus estado);
     void listRobots();
+    Robot getRobot(String id);
 
     void insertArtefact(Artefact a);
     Artefact removeArtefact(String id);
     boolean editArtefact(String id, double weight, double scientificValue, int dangerLevel, String description);
     void listArtefacts();
+    Artefact getArtefact(String id);
 
     void insertRoom(Room r);
     Room removeRoom(String id);
@@ -25,6 +27,7 @@ public interface ManageEntities {
     MaintenanceStation removeStation(String id);
     boolean editStation(String id, int capacity, int availableBays);
     void listStations();
+    ArrayList<MaintenanceStation> getStations();
 
     void registerMissionLog(MissionLog log);
     ArrayList<Entity> getArchivedEntities();

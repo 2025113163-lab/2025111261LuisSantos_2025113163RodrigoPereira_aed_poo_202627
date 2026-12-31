@@ -1,0 +1,3 @@
+=== Artefact Search ===
+Total: 1
+1. TechRelic{id='A1', weight=4.5, scientificValue=90.0, dangerLevel=2, description='Processador Antigo'}

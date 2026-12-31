@@ -149,6 +149,11 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
     }
   }
 
+  @Override
+  public Robot getRobot(String id) {
+    return robots.get(id);
+  }
+
 
   // R2 e R4: Gestao de Artefactos
   @Override
@@ -208,6 +213,11 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
     for (String key : artefacts.keys()) {
       System.out.println(artefacts.get(key));
     }
+  }
+
+  @Override
+  public Artefact getArtefact(String id) {
+    return artefacts.get(id);
   }
 
 
@@ -292,6 +302,15 @@ public class Database implements ManageEntities, ManageSearches, Serializable {
     for (String key : stations.keys()) {
       System.out.println(stations.get(key));
     }
+  }
+
+  @Override
+  public ArrayList<MaintenanceStation> getStations() {
+    ArrayList<MaintenanceStation> result = new ArrayList<>();
+    for (String key : stations.keys()) {
+      result.add(stations.get(key));
+    }
+    return result;
   }
 
 
